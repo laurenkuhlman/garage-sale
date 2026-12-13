@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garage sale: everything we're selling</title>
+<meta name="description" content="Everything we're selling, with photos and prices.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf7,#16130e);--card:light-dark(#fff,#221e17);--ink:light-dark(#1d1a15,#f3ede2);--mute:light-dark(#6b6457,#b3aa99);--line:light-dark(#e6dfcf,#3a3428);--acc:#ff6a2b;--band:light-dark(#ffe9a8,#3b2f0d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+button,input{font:inherit;color:inherit}
+header{background:var(--band);padding:28px 16px 22px}
+.wrap{max-width:1200px;margin:0 auto}
+h1{font-size:clamp(30px,6vw,48px);line-height:1.05;margin:0}
+#intro{white-space:pre-wrap;margin:10px 0 0;max-width:65ch}
+#intro:empty{display:none}
+nav{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:8px}
+#q{flex:1 1 220px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+.chip{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#count{font-size:14px;color:var(--mute)}
+main{padding:16px 16px 60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column}
+.card .im{aspect-ratio:1;background:#000 center/cover no-repeat;position:relative}
+.card .im.none{background:var(--line);display:grid;place-items:center;color:var(--mute);font-size:14px}
+.card .b{padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px}
+.card b{font-size:16px;line-height:1.3}
+.price{font-size:20px;font-weight:800;color:var(--acc)}
+.sub{font-size:13px;color:var(--mute)}
+.card.sold{opacity:.55}
+.sold-tag{position:absolute;top:8px;left:8px;background:var(--ink);color:var(--bg);font-weight:800;font-size:13px;padding:3px 10px;border-radius:8px}
+dialog{border:0;border-radius:16px;padding:0;width:min(100vw - 16px,760px);max-height:94vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+.dh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.dh b{flex:1}
+.dh button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+.db{padding:12px;overflow:auto;max-height:calc(94vh - 62px);display:flex;flex-direction:column;gap:10px}
+.pics{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:6px;border-radius:10px}
+.pics img{flex:0 0 100%;width:100%;max-height:60vh;object-fit:contain;background:#000;scroll-snap-align:start}
+#d-desc{white-space:pre-wrap;margin:0}
+.empty{color:var(--mute);padding:30px 0}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Everything we're selling</h1><p id="intro"></p></div></header>
+<nav><div class="wrap">
+  <div class="row"><input id="q" type="search" placeholder="Search items" aria-label="Search items"><span id="count"></span></div>
+  <div class="row" id="cats"></div>
+</div></nav>
+<main><div class="wrap"><div class="grid" id="grid"><p class="empty">Loading…</p></div></div></main>
+<dialog id="d"><div class="dh"><b id="d-title"></b><button id="d-close">Close</button></div>
+<div class="db"><div class="pics" id="d-pics"></div><div><span class="price" id="d-price"></span> <span class="sub" id="d-sub"></span></div><p id="d-desc"></p></div></dialog>
+<script type="module">
+const V='10.12.2';
+const {initializeApp}=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+const F=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const okUrl=u=>typeof u==='string'&&u.startsWith('https://');
+const money=v=>v==null||v===''?'':'$'+Number(v).toFixed(2).replace(/\.00$/,'');
+let items=[],cat='All';
+try{
+  const app=initializeApp(await fetch('/__/firebase/init.json').then(r=>r.json()));
+  const db=F.getFirestore(app);
+  const [snap,about]=await Promise.all([F.getDocs(F.collection(db,'public')),F.getDoc(F.doc(db,'publicInfo','about')).catch(()=>null)]);
+  items=snap.docs.map(d=>({slug:d.id,...d.data()})).sort((a,b)=>(a.sold?1:0)-(b.sold?1:0)||String(a.title).localeCompare(String(b.title)));
+  $('intro').textContent=about?.data()?.intro||'';
+}catch(e){$('grid').innerHTML='<p class="empty">The list could not be loaded right now. Try again in a minute.</p>';throw e}
+function cats(){
+  const cs=['All',...new Set(items.map(i=>i.category).filter(Boolean))].sort((a,b)=>a==='All'?-1:b==='All'?1:a.localeCompare(b));
+  $('cats').innerHTML=cs.length>2?cs.map(c=>`<button class="chip" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}</button>`).join(''):'';
+}
+function render(){
+  const q=$('q').value.trim().toLowerCase();
+  const v=items.filter(i=>(cat==='All'||i.category===cat)&&(!q||`${i.title} ${i.description} ${i.category}`.toLowerCase().includes(q)));
+  $('count').textContent=`${v.filter(i=>!i.sold).length} available`;
+  $('grid').innerHTML=v.map(i=>{const p=(i.photos||[]).find(okUrl);const q=Number(i.quantity)||1;
+    return `<button class="card${i.sold?' sold':''}" data-s="${esc(i.slug)}"><div class="im${p?'':' none'}"${p?` style="background-image:url('${esc(p)}')"`:''}>${p?'':'No photo'}${i.sold?'<span class="sold-tag">Sold</span>':''}</div>
+    <div class="b"><b>${esc(i.title)}</b><span class="price">${i.price!=null?esc(money(i.price))+(q>1?' each':''):'Make an offer'}</span>${q>1?`<span class="sub">${q} available</span>`:''}</div></button>`}).join('')||'<p class="empty">Nothing matches.</p>';
+}
+function open(slug){
+  const i=items.find(x=>x.slug===slug);if(!i)return;const q=Number(i.quantity)||1;
+  $('d-title').textContent=i.title;
+  $('d-price').textContent=i.sold?'Sold':i.price!=null?money(i.price)+(q>1?' each':''):'Make an offer';
+  $('d-sub').textContent=[q>1?q+' available':'',i.category].filter(Boolean).join(' · ');
+  $('d-desc').textContent=i.description||'';
+  $('d-pics').innerHTML=(i.photos||[]).filter(okUrl).map((u,k)=>`<img src="${esc(u)}" alt="${esc(i.title)}, photo ${k+1}">`).join('');
+  if(!$('d').open)$('d').showModal();
+}
+$('grid').onclick=e=>{const c=e.target.closest('.card');if(c)location.hash=c.dataset.s};
+$('cats').onclick=e=>{const c=e.target.closest('[data-c]');if(c){cat=c.dataset.c;cats();render()}};
+$('q').oninput=render;
+$('d-close').onclick=()=>$('d').close();
+$('d').addEventListener('click',e=>{if(e.target===$('d'))$('d').close()});
+$('d').addEventListener('close',()=>{if(location.hash)history.replaceState(null,'',location.pathname)});
+const route=()=>{const s=decodeURIComponent(location.hash.slice(1));if(s)open(s);else if($('d').open)$('d').close()};
+addEventListener('hashchange',route);
+cats();render();route();
+</script>
+</body>
+</html>

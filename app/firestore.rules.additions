@@ -1,0 +1,6 @@
+// Add inside `match /databases/{database}/documents { ... }` of your Firestore rules.
+// Anyone can read the public listing; only you can write it.
+function isOwner() { return request.auth != null && request.auth.token.email == "laurenkuhlman@gmail.com"; }
+match /public/{slug}     { allow read: if true; allow write: if isOwner(); }
+match /publicInfo/{doc}  { allow read: if true; allow write: if isOwner(); }
+match /settings/{doc}    { allow read, write: if isOwner(); }

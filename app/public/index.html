@@ -64,6 +64,23 @@ label.f textarea{min-height:110px;resize:vertical}
 #toast.on{opacity:1}
 #upst{position:fixed;top:0;left:0;right:0;z-index:30;background:var(--acc);color:#1d1a15;text-align:center;padding:10px;font-weight:700}
 .addrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.hint{font-size:13px;color:var(--mute);margin:4px 0}
+.cp{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:12px;padding:10px}
+.cpv{font-size:17px;font-weight:600;white-space:pre-wrap;word-break:break-word;margin:0;font-family:inherit}
+.cpv.desc{font-size:15px;font-weight:400;max-height:40vh;overflow:auto}
+.cp .btn{align-self:flex-start}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:8px}
+.lp{margin:0;border:2px solid var(--acc);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg)}
+.lp.off{border-color:var(--line);opacity:.5}
+.lp img{width:100%;aspect-ratio:1;object-fit:cover;background:#000;cursor:grab}
+.lp figcaption{display:flex;flex-direction:column;gap:4px;padding:6px;font-size:13px}
+.lp label{display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer}
+.lp input{width:20px;height:20px}
+.lp .cov{font-size:12px;font-weight:700;color:var(--acc)}
+.lp button{min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:13px}
+label.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
+label.chk input{width:22px;height:22px}
+#v-tmpl{max-width:760px;display:flex;flex-direction:column;gap:12px}
 #gate{max-width:420px;margin:15vh auto;text-align:center;padding:0 16px}
 .totals{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .totals div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--mute)}
@@ -93,7 +110,7 @@ main{padding:0;max-width:none}
 <div id="app" hidden>
 <header>
   <h1>Garage sale</h1>
-  <div class="tabs"><button class="tab" data-t="photos" aria-pressed="true">Photos</button><button class="tab" data-t="items" aria-pressed="false">Items</button></div>
+  <div class="tabs"><button class="tab" data-t="photos" aria-pressed="true">Photos</button><button class="tab" data-t="items" aria-pressed="false">Items</button><button class="tab" data-t="tmpl" aria-pressed="false">Template</button></div>
   <span id="who"></span>
 </header>
 <main>
@@ -119,6 +136,14 @@ main{padding:0;max-width:none}
     <div class="count" id="icount"></div>
     <div class="list" id="ilist"></div>
   </section>
+  <section id="v-tmpl" hidden>
+    <label class="f">Text added to the end of every Marketplace description<textarea id="t-tmpl" rows="10" placeholder="Porch pickup in (your neighborhood). Cash or Venmo at pickup.&#10;Price is firm. No holds, no trades, no &quot;is this available&quot; with no follow-up.&#10;See everything else we're selling: {site}"></textarea></label>
+    <p class="hint">Placeholders you can use: {title}, {price}, {qty}, {link} for this item on your public page, {site} for the whole public page.</p>
+    <label class="f">Intro at the top of the public page<textarea id="t-intro" rows="5" placeholder="Everything we're selling, with prices. Message us on Facebook Marketplace to buy."></textarea></label>
+    <span class="saved" id="t-saved"></span>
+    <div class="addrow"><a class="btn" id="t-open" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Open public page</a><button class="btn" id="t-copy">Copy public link</button><button class="btn primary" id="t-pub">Update public page now</button></div>
+    <p class="hint" id="t-pubmsg">The public page updates by itself when you edit items. Use "Update public page now" after tagging lots of photos.</p>
+  </section>
 </main>
 </div>
 
@@ -134,7 +159,7 @@ main{padding:0;max-width:none}
 </div></dialog>
 
 <dialog id="idlg"><div class="dlg">
-  <div class="dlg-h"><b id="id-slug"></b><button class="btn" data-close>Close</button></div>
+  <div class="dlg-h"><b id="id-slug"></b><button class="btn primary" id="id-mkt">Marketplace view</button><button class="btn" data-close>Close</button></div>
   <div class="dlg-b">
     <label class="f">Name<input id="f-name"></label>
     <div class="row">
@@ -149,11 +174,27 @@ main{padding:0;max-width:none}
     </div>
     <label class="f">Facebook Marketplace description<textarea id="f-fbDescription" rows="6"></textarea></label>
     <label class="f">Notes<textarea id="f-notes"></textarea></label>
+    <label class="chk"><input type="checkbox" id="f-hidden"> Hide this item from the public page</label>
     <span class="saved" id="id-saved"></span>
     <div><div class="kind">Photos with this slug</div><div class="thumbs" id="id-thumbs"></div>
       <div class="addrow"><button class="btn" id="id-add">Add photos to this item</button><button class="btn" id="id-snap">Take photo for this item</button></div>
       <div class="saved" id="id-upst"></div></div>
     <div style="border-top:1px solid var(--line);padding-top:12px"><button class="btn" id="id-del" style="color:var(--err)">Delete this slug</button> <span class="saved" id="id-delmsg">Removes the item and its tags from every photo. Files in the buckets are kept.</span></div>
+  </div>
+</div></dialog>
+<dialog id="ldlg"><div class="dlg">
+  <div class="dlg-h"><b id="ld-slug"></b><button class="btn" id="ld-edit">Edit item</button><button class="btn" data-close>Close</button></div>
+  <div class="dlg-b">
+    <div class="cp"><div class="kind">Title</div><div class="cpv" id="ld-title"></div><button class="btn primary" data-copy="title">Copy title</button></div>
+    <div class="cp"><div class="kind">Price</div><div class="cpv" id="ld-price"></div><button class="btn" data-copy="price">Copy price</button></div>
+    <div class="cp"><div class="kind">Description (item text + your template)</div><pre class="cpv desc" id="ld-desc"></pre><button class="btn primary" data-copy="desc">Copy description</button></div>
+    <div>
+      <div class="kind">Marketplace photos · <span id="ld-pcount"></span></div>
+      <p class="hint">Uncheck a photo to leave it out of Marketplace and the public page. It stays in the bucket. The cover photo goes first.</p>
+      <div class="lgrid" id="ld-photos"></div>
+      <div class="addrow"><button class="btn primary" id="ld-dl">Download selected photos</button><button class="btn" id="ld-share">Share / save to phone</button></div>
+      <p class="hint">Computer: download, then select all of them in your Downloads folder and drag them into Marketplace together, or drag single photos from here. Android: tap Share / save, pick Save or Photos, then choose them in Marketplace.</p>
+    </div>
   </div>
 </div></dialog>
 <datalist id="cats"></datalist>
@@ -186,6 +227,9 @@ let items={};            // slug -> data
 let photos={};           // file -> {slugs,note}
 const urls={};           // file -> download url
 let curFile=null,curList=[];
+let settings={};          // settings/listing: template, intro
+const soldOf=i=>i&&i.soldPrice!=null&&i.soldPrice!=='';
+const SITE=location.origin+'/sale.html';
 
 const kindOf=f=>photos[f]?.kind||(/^screencapture/i.test(f)?'receipt':/^\d{8}_\d{6}/.test(f)?'mine':'store');
 const subOf=f=>({receipt:'receipts',mine:'photos',store:'commercial'})[kindOf(f)];
@@ -204,8 +248,12 @@ A.onAuthStateChanged(auth,async u=>{
 let started=false;
 async function start(){
   if(started)return;started=true;
-  F.onSnapshot(F.collection(db,'items'),s=>{items={};s.forEach(d=>items[d.id]=d.data());$('seed').hidden=s.size>0;renderItems();renderPhotos();if($('idlg').open)fillItemThumbs()});
-  F.onSnapshot(F.collection(db,'photos'),s=>{photos={};s.forEach(d=>photos[d.id]=d.data());renderPhotos();renderItems();if($('pd').open)renderChips()});
+  F.onSnapshot(F.collection(db,'items'),s=>{items={};s.forEach(d=>items[d.id]=d.data());$('seed').hidden=s.size>0;renderItems();renderPhotos();if($('idlg').open)fillItemThumbs();if($('ldlg').open)renderListing()});
+  F.onSnapshot(F.collection(db,'photos'),s=>{photos={};s.forEach(d=>photos[d.id]=d.data());renderPhotos();renderItems();if($('pd').open)renderChips();if($('ldlg').open)renderListing()});
+  F.onSnapshot(F.doc(db,'settings','listing'),s=>{settings=s.data()||{};
+    if(document.activeElement!==$('t-tmpl'))$('t-tmpl').value=settings.template||'';
+    if(document.activeElement!==$('t-intro'))$('t-intro').value=settings.intro||'';
+    if($('ldlg').open)renderListing()});
   await refreshFiles();
 }
 async function refreshFiles(){
@@ -279,13 +327,13 @@ async function tag(f,slug){
     const src=S.ref(rawSt,f);
     const [bytes,meta]=await Promise.all([S.getBytes(src),S.getMetadata(src)]);
     await S.uploadBytes(S.ref(itemSt,`${slug}/${subOf(f)}/${f}`),bytes,{contentType:meta.contentType});
-    toast(`Tagged ${slug} and copied the file`);
+    toast(`Tagged ${slug} and copied the file`);schedulePublish(slug);
   }catch(e){toast('Problem tagging: '+e.message)}
 }
 async function untag(f,slug){
   try{
     await F.setDoc(F.doc(db,'photos',f),{slugs:F.arrayRemove(slug),updatedAt:F.serverTimestamp()},{merge:true});
-    toast(`Removed ${slug} tag (files kept)`);
+    toast(`Removed ${slug} tag (files kept)`);schedulePublish(slug);
   }catch(e){toast('Problem removing: '+e.message)}
 }
 
@@ -341,6 +389,7 @@ function openItem(slug){
   curSlug=slug;const i=items[slug]||{};
   $('id-slug').textContent=slug;$('id-saved').textContent='';
   FIELDS.forEach(k=>{$('f-'+k).value=i[k]??''});
+  $('f-hidden').checked=!!i.hidden;
   fillItemThumbs();$('idlg').showModal();
 }
 function fillItemThumbs(){
@@ -355,7 +404,7 @@ FIELDS.forEach(k=>{$('f-'+k).addEventListener('input',()=>{
   itT=setTimeout(async()=>{
     const d={updatedAt:F.serverTimestamp()};
     FIELDS.forEach(f=>{const v=$('f-'+f).value;d[f]=NUM.has(f)?(v===''?null:Number(v)):v});
-    await F.setDoc(F.doc(db,'items',slug),d,{merge:true});$('id-saved').textContent='Saved';
+    await F.setDoc(F.doc(db,'items',slug),d,{merge:true});$('id-saved').textContent='Saved';schedulePublish(slug);
   },500)})});
 
 let delArm=false;
@@ -365,7 +414,7 @@ $('id-del').onclick=async()=>{
   try{
     const b=F.writeBatch(db);
     Object.entries(photos).filter(([,p])=>(p.slugs||[]).includes(slug)).forEach(([f])=>b.update(F.doc(db,'photos',f),{slugs:F.arrayRemove(slug),updatedAt:F.serverTimestamp()}));
-    b.delete(F.doc(db,'items',slug));await b.commit();
+    b.delete(F.doc(db,'items',slug));b.delete(F.doc(db,'public',slug));await b.commit();
     $('idlg').close();$('id-del').textContent='Delete this slug';toast(`Deleted ${slug} (files kept)`);
   }catch(e){toast('Problem deleting: '+e.message)}
 };
@@ -376,6 +425,114 @@ $('newitem').onclick=async()=>{
   await F.setDoc(F.doc(db,'items',s),{name:raw.trim(),category:'',quantity:1,suggestedPrice:null,notes:'',fbDescription:'',pricePaid:null,askingPrice:null,soldPrice:null,createdAt:F.serverTimestamp(),updatedAt:F.serverTimestamp()});
   openItem(s);
 };
+
+// ---------- Marketplace view, template, public page ----------
+const extOf=f=>(f.match(/\.(\w+)$/)?.[1]||'jpg').toLowerCase();
+const typeOf=f=>({png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'})[extOf(f)]||'image/jpeg';
+const priceOf=i=>i.askingPrice!=null&&i.askingPrice!==''?i.askingPrice:(i.suggestedPrice!=null&&i.suggestedPrice!==''?i.suggestedPrice:null);
+function mktPhotos(slug){ // every non-receipt photo, cover first, with its include flag
+  const i=items[slug]||{},ex=new Set(i.fbExclude||[]);
+  const ph=photosFor(slug).filter(f=>kindOf(f)!=='receipt');
+  ph.sort((a,b)=>(b===i.fbCover)-(a===i.fbCover)||(kindOf(a)==='mine'?0:1)-(kindOf(b)==='mine'?0:1)||a.localeCompare(b));
+  return ph.map(f=>({f,on:!ex.has(f)}));
+}
+const included=slug=>mktPhotos(slug).filter(x=>x.on).map(x=>x.f);
+function fill(t,slug){
+  const i=items[slug]||{},p=priceOf(i);
+  return String(t||'').replace(/\{title\}/g,i.name||slug).replace(/\{price\}/g,p==null?'':money(p)).replace(/\{qty\}/g,String(i.quantity||1))
+    .replace(/\{link\}/g,SITE+'#'+slug).replace(/\{site\}/g,SITE);
+}
+function descOf(slug){const i=items[slug]||{};return [fill(i.fbDescription,slug).trim(),fill(settings.template,slug).trim()].filter(Boolean).join('\n\n')}
+let ldSlug=null;
+function openListing(slug){ldSlug=slug;$('ld-slug').textContent=slug;renderListing();if(!$('ldlg').open)$('ldlg').showModal()}
+function renderListing(){
+  const slug=ldSlug,i=items[slug]||{},p=priceOf(i),q=Number(i.quantity)||1;
+  $('ld-title').textContent=i.name||slug;
+  $('ld-price').textContent=p==null?'No price yet: set an asking or suggested price':money(p)+(q>1?` each · ${q} available`:'');
+  $('ld-desc').textContent=descOf(slug)||'No description yet. Add one in Edit item, or write a template.';
+  const ph=mktPhotos(slug),receipts=photosFor(slug).filter(f=>kindOf(f)==='receipt').length;
+  $('ld-pcount').textContent=`${ph.filter(x=>x.on).length} of ${ph.length} selected${receipts?` · ${receipts} receipt${receipts>1?'s':''} never posted`:''}`;
+  $('ld-photos').innerHTML=ph.map(({f,on},k)=>`<figure class="lp${on?'':' off'}"><img draggable="true" data-f="${esc(f)}" alt="${esc(f)}"><figcaption>
+    <label><input type="checkbox" data-inc="${esc(f)}"${on?' checked':''}> In Marketplace</label>
+    ${k===0&&on?'<span class="cov">Cover photo</span>':`<button data-cover="${esc(f)}">Make cover</button>`}</figcaption></figure>`).join('')||'<span class="none">No photos tagged with this slug yet</span>';
+  $('ld-photos').querySelectorAll('img').forEach(async im=>{im.src=await urlFor(im.dataset.f)});
+}
+$('id-mkt').onclick=()=>{$('idlg').close();openListing(curSlug)};
+$('ld-edit').onclick=()=>{$('ldlg').close();openItem(ldSlug)};
+$('ldlg').addEventListener('click',async e=>{
+  const c=e.target.closest('[data-copy]');
+  if(c){const t={title:$('ld-title').textContent,price:String(priceOf(items[ldSlug]||{})??''),desc:descOf(ldSlug)}[c.dataset.copy];
+    try{await navigator.clipboard.writeText(t);toast('Copied '+c.dataset.copy)}catch(err){toast('Could not copy: '+err.message)}return}
+  const cv=e.target.closest('[data-cover]');
+  if(cv){await F.setDoc(F.doc(db,'items',ldSlug),{fbCover:cv.dataset.cover,fbExclude:F.arrayRemove(cv.dataset.cover),updatedAt:F.serverTimestamp()},{merge:true});schedulePublish(ldSlug);return}
+});
+$('ld-photos').addEventListener('change',async e=>{
+  const x=e.target.closest('[data-inc]');if(!x)return;
+  await F.setDoc(F.doc(db,'items',ldSlug),{fbExclude:x.checked?F.arrayRemove(x.dataset.inc):F.arrayUnion(x.dataset.inc),updatedAt:F.serverTimestamp()},{merge:true});
+  schedulePublish(ldSlug);
+});
+$('ld-photos').addEventListener('dragstart',e=>{
+  const im=e.target.closest('img');if(!im||!im.src.startsWith('http'))return;
+  const k=included(ldSlug).indexOf(im.dataset.f);
+  e.dataTransfer.setData('DownloadURL',`${typeOf(im.dataset.f)}:${ldSlug}-${k<0?'x':k+1}.${extOf(im.dataset.f)}:${im.src}`);
+  e.dataTransfer.setData('text/uri-list',im.src);
+});
+async function photoFiles(slug){
+  const fs=included(slug);
+  return Promise.all(fs.map(async(f,k)=>new File([await S.getBytes(S.ref(rawSt,f))],`${slug}-${k+1}.${extOf(f)}`,{type:typeOf(f)})));
+}
+$('ld-dl').onclick=async()=>{
+  const slug=ldSlug;if(!included(slug).length){toast('No photos selected');return}
+  prog('Getting photos…');
+  try{const fl=await photoFiles(slug);
+    for(const f of fl){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,350))}
+    toast(`Downloaded ${fl.length} photo${fl.length>1?'s':''}`);
+  }catch(err){toast('Could not download: '+err.message)}
+  prog('');
+};
+$('ld-share').onclick=async()=>{
+  const slug=ldSlug;if(!included(slug).length){toast('No photos selected');return}
+  prog('Getting photos…');
+  try{const fl=await photoFiles(slug);prog('');
+    if(!navigator.canShare?.({files:fl})){toast('This device cannot share photos. Use Download instead.');return}
+    await navigator.share({files:fl,title:items[slug]?.name||slug});
+  }catch(err){prog('');if(err.name!=='AbortError')toast('Could not share: '+err.message)}
+};
+
+// public page docs: public/{slug} and publicInfo/about are readable by anyone
+const pubT={};
+function schedulePublish(slug){clearTimeout(pubT[slug]);pubT[slug]=setTimeout(()=>publishItem(slug).catch(e=>toast('Public page not updated: '+e.message)),900)}
+async function publishItem(slug){
+  const i=items[slug],ref=F.doc(db,'public',slug);
+  if(!i||i.hidden){await F.deleteDoc(ref);return}
+  const photos=await Promise.all(included(slug).map(f=>urlFor(f)));
+  await F.setDoc(ref,{title:i.name||slug,price:priceOf(i),quantity:Number(i.quantity)||1,category:i.category||'',
+    description:fill(i.fbDescription,slug).trim(),photos,sold:soldOf(i),updatedAt:F.serverTimestamp()});
+}
+$('t-pub').onclick=async()=>{
+  $('t-pub').disabled=true;$('t-pubmsg').textContent='Updating…';
+  try{
+    const have=await F.getDocs(F.collection(db,'public'));
+    for(const d of have.docs)if(!items[d.id])await F.deleteDoc(d.ref);
+    const slugs=Object.keys(items);let n=0;
+    for(const s of slugs){await publishItem(s);$('t-pubmsg').textContent=`Updating… ${++n} of ${slugs.length}`}
+    await F.setDoc(F.doc(db,'publicInfo','about'),{intro:settings.intro||'',updatedAt:F.serverTimestamp()});
+    $('t-pubmsg').textContent=`Public page updated: ${slugs.filter(s=>!items[s].hidden).length} items shown.`;
+  }catch(e){$('t-pubmsg').textContent='Could not update the public page: '+e.message}
+  $('t-pub').disabled=false;
+};
+$('t-open').href=SITE;
+$('t-copy').onclick=()=>navigator.clipboard.writeText(SITE).then(()=>toast('Public link copied'),e=>toast('Could not copy'));
+let tT;
+['t-tmpl','t-intro'].forEach(id=>$(id).addEventListener('input',()=>{
+  clearTimeout(tT);$('t-saved').textContent='Saving…';
+  tT=setTimeout(async()=>{
+    const template=$('t-tmpl').value,intro=$('t-intro').value;
+    await F.setDoc(F.doc(db,'settings','listing'),{template,intro,updatedAt:F.serverTimestamp()},{merge:true});
+    if(id==='t-intro')await F.setDoc(F.doc(db,'publicInfo','about'),{intro,updatedAt:F.serverTimestamp()});
+    $('t-saved').textContent='Saved';
+  },600)}));
+$('f-hidden').onchange=async()=>{const slug=curSlug;await F.setDoc(F.doc(db,'items',slug),{hidden:$('f-hidden').checked,updatedAt:F.serverTimestamp()},{merge:true});schedulePublish(slug)};
 
 // ---------- add photos from the phone ----------
 let addTo=null;
@@ -421,7 +578,7 @@ window.addEventListener('beforeprint',()=>{document.querySelectorAll('#ilist .im
 // ---------- tabs & dialogs ----------
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',x===b));
-  $('v-photos').hidden=b.dataset.t!=='photos';$('v-items').hidden=b.dataset.t!=='items';
+  $('v-photos').hidden=b.dataset.t!=='photos';$('v-items').hidden=b.dataset.t!=='items';$('v-tmpl').hidden=b.dataset.t!=='tmpl';
   renderPhotos();renderItems();
 });
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
