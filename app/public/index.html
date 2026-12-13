@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Garage sale editor</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf7,#16130e);--card:light-dark(#fff,#221e17);--ink:light-dark(#1d1a15,#f3ede2);--mute:light-dark(#6b6457,#b3aa99);--line:light-dark(#e6dfcf,#3a3428);--acc:#ff6a2b;--chip:light-dark(#ffe9a8,#4a3b10);--ok:light-dark(#2f7d4f,#7fd1a0);--err:#d33}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0 8px 0 0}
+.tabs{display:flex;gap:6px}
+.tab,.btn{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#1d1a15}
+#who{margin-left:auto;font-size:13px;color:var(--mute)}
+main{padding:12px 14px 80px;max-width:1300px;margin:0 auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar input,.bar select{min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;flex:1 1 180px}
+.bar select{flex:0 1 auto}
+.count{font-size:13px;color:var(--mute);margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column}
+.tile .im{aspect-ratio:1;background:#000 center/cover no-repeat}
+.tile .meta{padding:6px 8px;font-size:12px}
+.tile .fn{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--chip);border-radius:8px;padding:2px 8px;font:600 12px ui-monospace,Menlo,monospace}
+.chip button{border:0;background:transparent;cursor:pointer;font-size:16px;line-height:1;padding:0 0 0 2px;color:inherit}
+.none{font-size:12px;color:var(--mute)}
+.kind{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+dialog{border:0;border-radius:16px;padding:0;width:min(100vw - 16px,760px);max-height:94vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dlg{display:flex;flex-direction:column;max-height:94vh}
+.dlg-h{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.dlg-h b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlg-b{padding:12px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.big{width:100%;max-height:55vh;object-fit:contain;background:#000;border-radius:10px}
+.ta{position:relative}
+.ta input{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px}
+.ta ul{list-style:none;margin:4px 0 0;padding:4px;position:absolute;left:0;right:0;z-index:3;background:var(--card);border:1px solid var(--line);border-radius:10px;max-height:260px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.ta li{padding:8px 10px;border-radius:8px;cursor:pointer}
+.ta li small{display:block;color:var(--mute)}
+.ta li[aria-selected=true]{background:var(--chip)}
+.ta li.new{font-weight:600;color:var(--acc)}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+label.f input,label.f textarea,label.f select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 10px;color:var(--ink);font-size:16px}
+label.f textarea{min-height:110px;resize:vertical}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+@media (max-width:520px){.row{grid-template-columns:1fr 1fr}}
+.list{display:flex;flex-direction:column;gap:8px}
+.it{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;cursor:pointer;text-align:left}
+.it .im{width:64px;height:64px;flex:0 0 64px;border-radius:8px;background:#000 center/cover no-repeat}
+.it .t{flex:1}
+.it .t b{display:block}
+.it .p{font-size:13px;color:var(--mute)}
+.st{font-size:12px;font-weight:700;padding:2px 8px;border-radius:8px;background:var(--line)}
+.st.sell,.st.listed{background:var(--acc);color:#1d1a15}.st.sold{background:var(--ok);color:#fff}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px}
+.thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;background:#000}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;max-width:92vw}
+#toast.on{opacity:1}
+#upst{position:fixed;top:0;left:0;right:0;z-index:30;background:var(--acc);color:#1d1a15;text-align:center;padding:10px;font-weight:700}
+.addrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#gate{max-width:420px;margin:15vh auto;text-align:center;padding:0 16px}
+.totals{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.totals div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--mute)}
+.totals b{display:block;font-size:18px;color:var(--ink)}
+.saved{font-size:12px;color:var(--mute)}
+@media print{
+@page{margin:.4in}
+:root{color-scheme:light}
+body{background:#fff;color:#000;font-size:9pt;line-height:1.25}
+header,.bar,#seed,#toast,dialog,#gate,#v-photos,.count{display:none!important}
+main{padding:0;max-width:none}
+.totals{margin:0 0 6px;gap:4px}
+.totals div{border:1px solid #999;padding:2px 6px;font-size:8pt;color:#000;border-radius:4px}
+.totals b{display:inline;font-size:9pt;margin-right:3px}
+.list{display:block;column-count:2;column-gap:.25in}
+.it{display:flex;break-inside:avoid;width:100%;border:0;border-bottom:1px solid #ccc;border-radius:0;padding:3px 0;gap:6px;background:#fff;margin:0}
+.it .im{width:.45in;height:.45in;flex:0 0 .45in;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.it .t b{display:inline;font-size:9pt}
+.it .chip{background:none;padding:0 0 0 4px;font-size:7.5pt;color:#444}
+.it .p{font-size:8pt;color:#000}
+.st{font-size:7pt;padding:1px 4px;border:1px solid #000;background:none!important;color:#000!important}
+}
+</style>
+</head>
+<body>
+<div id="gate"><h1>Garage sale editor</h1><p id="gmsg">Loading…</p><button class="btn primary" id="signin" hidden>Sign in with Google</button></div>
+<div id="app" hidden>
+<header>
+  <h1>Garage sale</h1>
+  <div class="tabs"><button class="tab" data-t="photos" aria-pressed="true">Photos</button><button class="tab" data-t="items" aria-pressed="false">Items</button></div>
+  <span id="who"></span>
+</header>
+<main>
+  <section id="seed" hidden style="margin-bottom:14px"><button class="btn primary" id="seedbtn">Import starting data (items, tags, notes)</button></section>
+  <section id="v-photos">
+    <div class="bar">
+      <input id="pq" type="search" placeholder="Search file name or slug">
+      <select id="pf"><option value="all">All photos</option><option value="untagged">Untagged</option><option value="mine">My photos</option><option value="store">Store photos</option><option value="receipt">Receipts</option></select>
+      <button class="btn primary" id="addph">Add photos</button>
+      <button class="btn" id="snap">Take photo</button>
+      <button class="btn" id="refresh">Check for new photos</button>
+    </div>
+    <div class="count" id="pcount"></div>
+    <div class="grid" id="pgrid"></div>
+  </section>
+  <section id="v-items" hidden>
+    <div class="totals" id="totals"></div>
+    <div class="bar">
+      <input id="iq" type="search" placeholder="Search slug or name">
+      <select id="if"><option value="all">All items</option><option value="unsold">Not sold yet</option><option value="sold">Sold</option><option value="noprice">No asking price</option></select>
+      <button class="btn" id="newitem">New slug</button>
+    </div>
+    <div class="count" id="icount"></div>
+    <div class="list" id="ilist"></div>
+  </section>
+</main>
+</div>
+
+<dialog id="pd"><div class="dlg">
+  <div class="dlg-h"><b id="pd-name"></b><button class="btn" id="pd-prev" aria-label="Previous">‹</button><button class="btn" id="pd-next" aria-label="Next">›</button><button class="btn" data-close>Close</button></div>
+  <div class="dlg-b">
+    <img class="big" id="pd-img" alt="">
+    <div><div class="kind" id="pd-kind"></div><div class="chips" id="pd-chips"></div></div>
+    <div class="ta" id="pd-ta"><input id="pd-in" placeholder="Add a slug: type to search, or type a new one" autocomplete="off" autocapitalize="none" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pd-ul"><ul id="pd-ul" role="listbox" hidden></ul></div>
+    <label class="f">Photo note<textarea id="pd-note" placeholder="Anything about this photo"></textarea></label>
+    <span class="saved" id="pd-saved"></span>
+  </div>
+</div></dialog>
+
+<dialog id="idlg"><div class="dlg">
+  <div class="dlg-h"><b id="id-slug"></b><button class="btn" data-close>Close</button></div>
+  <div class="dlg-b">
+    <label class="f">Name<input id="f-name"></label>
+    <div class="row">
+      <label class="f">Quantity<input id="f-quantity" inputmode="numeric" type="number" step="1" min="0"></label>
+      <label class="f">Category<input id="f-category" list="cats"></label>
+    </div>
+    <div class="row">
+      <label class="f">Price I paid $<input id="f-pricePaid" inputmode="decimal" type="number" step="0.01" min="0"></label>
+      <label class="f">Suggested price $<input id="f-suggestedPrice" inputmode="decimal" type="number" step="0.01" min="0"></label>
+      <label class="f">Asking on FB $<input id="f-askingPrice" inputmode="decimal" type="number" step="0.01" min="0"></label>
+      <label class="f">Sold for $<input id="f-soldPrice" inputmode="decimal" type="number" step="0.01" min="0"></label>
+    </div>
+    <label class="f">Facebook Marketplace description<textarea id="f-fbDescription" rows="6"></textarea></label>
+    <label class="f">Notes<textarea id="f-notes"></textarea></label>
+    <span class="saved" id="id-saved"></span>
+    <div><div class="kind">Photos with this slug</div><div class="thumbs" id="id-thumbs"></div>
+      <div class="addrow"><button class="btn" id="id-add">Add photos to this item</button><button class="btn" id="id-snap">Take photo for this item</button></div>
+      <div class="saved" id="id-upst"></div></div>
+    <div style="border-top:1px solid var(--line);padding-top:12px"><button class="btn" id="id-del" style="color:var(--err)">Delete this slug</button> <span class="saved" id="id-delmsg">Removes the item and its tags from every photo. Files in the buckets are kept.</span></div>
+  </div>
+</div></dialog>
+<datalist id="cats"></datalist>
+<div id="toast"></div>
+<div id="upst" hidden></div>
+<input type="file" id="pick" accept="image/*" multiple hidden>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+
+<script type="module">
+const V='10.12.2';
+const {initializeApp}=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+const A=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+const F=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+const S=await import(`https://www.gstatic.com/firebasejs/${V}/firebase-storage.js`);
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)};
+const OWNER='laurenkuhlman@gmail.com';
+
+const cfg=await fetch('/__/firebase/init.json').then(r=>r.json());
+const app=initializeApp(cfg);
+const auth=A.getAuth(app);
+const db=F.getFirestore(app);
+const rawSt=S.getStorage(app,'gs://raw-garage-sale-photos');
+const itemSt=S.getStorage(app,'gs://garage-sale-items');
+
+let files=[];            // raw bucket file names
+let items={};            // slug -> data
+let photos={};           // file -> {slugs,note}
+const urls={};           // file -> download url
+let curFile=null,curList=[];
+
+const kindOf=f=>photos[f]?.kind||(/^screencapture/i.test(f)?'receipt':/^\d{8}_\d{6}/.test(f)?'mine':'store');
+const subOf=f=>({receipt:'receipts',mine:'photos',store:'commercial'})[kindOf(f)];
+const kindLabel={receipt:'Receipt / order details',mine:'My photo',store:'Store photo'};
+const slugify=s=>s.toLowerCase().trim().replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+
+$('signin').onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>{$('gmsg').textContent='Sign-in failed: '+e.message});
+A.onAuthStateChanged(auth,async u=>{
+  if(!u){$('gmsg').textContent='Sign in to edit your garage sale items.';$('signin').hidden=false;$('app').hidden=true;$('gate').hidden=false;return}
+  if(u.email!==OWNER){$('gmsg').textContent=`Signed in as ${u.email}. Only ${OWNER} can use this.`;$('signin').hidden=false;return}
+  $('gate').hidden=true;$('app').hidden=false;$('who').innerHTML=`${esc(u.email)} · <a href="#" id="so">Sign out</a>`;
+  $('so').onclick=e=>{e.preventDefault();A.signOut(auth)};
+  start();
+});
+
+let started=false;
+async function start(){
+  if(started)return;started=true;
+  F.onSnapshot(F.collection(db,'items'),s=>{items={};s.forEach(d=>items[d.id]=d.data());$('seed').hidden=s.size>0;renderItems();renderPhotos();if($('idlg').open)fillItemThumbs()});
+  F.onSnapshot(F.collection(db,'photos'),s=>{photos={};s.forEach(d=>photos[d.id]=d.data());renderPhotos();renderItems();if($('pd').open)renderChips()});
+  await refreshFiles();
+}
+async function refreshFiles(){
+  try{const r=await S.listAll(S.ref(rawSt));const before=files.length;files=r.items.map(i=>i.name).sort();renderPhotos();renderItems();if(before)toast(`${files.length-before>0?files.length-before+' new photos':'No new photos'}`)}
+  catch(e){toast('Could not list photos: '+e.message)}
+}
+
+// ---------- seed ----------
+$('seedbtn').onclick=async()=>{
+  $('seedbtn').disabled=true;$('seedbtn').textContent='Importing…';
+  const seed=await fetch('seed.json').then(r=>r.json());
+  const ops=[];
+  for(const [slug,d] of Object.entries(seed.items))ops.push([F.doc(db,'items',slug),{...d,updatedAt:F.serverTimestamp()}]);
+  for(const [file,slugs] of Object.entries(seed.photos)){const d={slugs,note:'',updatedAt:F.serverTimestamp()};if(seed.kinds?.[file])d.kind=seed.kinds[file];ops.push([F.doc(db,'photos',file),d])}
+  for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(db);ops.slice(i,i+400).forEach(([r,d])=>b.set(r,d,{merge:true}));await b.commit()}
+  toast(`Imported ${Object.keys(seed.items).length} items`);
+};
+
+// ---------- urls (lazy) ----------
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);loadThumb(e.target)}}),{rootMargin:'300px'});
+async function urlFor(f){if(!urls[f])urls[f]=S.getDownloadURL(S.ref(rawSt,f));return urls[f]}
+async function loadThumb(el){try{el.style.backgroundImage=`url("${await urlFor(el.dataset.f)}")`}catch(e){el.textContent='!'}}
+
+// ---------- photos view ----------
+const slugsOf=f=>photos[f]?.slugs||[];
+function filtered(){
+  const q=$('pq').value.trim().toLowerCase(),k=$('pf').value;
+  return files.filter(f=>{
+    const s=slugsOf(f);
+    if(k==='untagged'&&s.length)return false;
+    if(['mine','store','receipt'].includes(k)&&kindOf(f)!==k)return false;
+    if(q&&!f.toLowerCase().includes(q)&&!s.some(x=>x.includes(q)))return false;
+    return true});
+}
+function renderPhotos(){
+  if($('v-photos').hidden)return;
+  curList=filtered();
+  const untagged=files.filter(f=>!slugsOf(f).length).length;
+  $('pcount').textContent=`${curList.length} of ${files.length} photos · ${untagged} untagged`;
+  $('pgrid').innerHTML=curList.map(f=>`<button class="tile" data-f="${esc(f)}"><div class="im" data-f="${esc(f)}"${urls[f]?'':''}></div><div class="meta"><div class="fn">${esc(f)}</div><div class="chips">${slugsOf(f).map(s=>`<span class="chip">${esc(s)}</span>`).join('')||'<span class="none">No slug</span>'}</div></div></button>`).join('');
+  $('pgrid').querySelectorAll('.im').forEach(el=>io.observe(el));
+}
+$('pq').oninput=renderPhotos;$('refresh').onclick=refreshFiles;$('pf').onchange=renderPhotos;
+$('pgrid').onclick=e=>{const t=e.target.closest('.tile');if(t)openPhoto(t.dataset.f)};
+
+async function openPhoto(f){
+  curFile=f;$('pd-name').textContent=f;$('pd-kind').textContent=kindLabel[kindOf(f)];
+  $('pd-img').removeAttribute('src');urlFor(f).then(u=>{if(curFile===f)$('pd-img').src=u});
+  $('pd-note').value=photos[f]?.note||'';$('pd-saved').textContent='';
+  $('pd-in').value='';closeTA();renderChips();
+  if(!$('pd').open)$('pd').showModal();
+}
+function step(d){const i=curList.indexOf(curFile);const n=curList[i+d];if(n)openPhoto(n)}
+$('pd-prev').onclick=()=>step(-1);$('pd-next').onclick=()=>step(1);
+function renderChips(){
+  const s=slugsOf(curFile);
+  $('pd-chips').innerHTML=s.map(x=>`<span class="chip">${esc(x)}<button data-rm="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`).join('')||'<span class="none">No slugs yet</span>';
+}
+$('pd-chips').onclick=e=>{const b=e.target.closest('[data-rm]');if(b)untag(curFile,b.dataset.rm)};
+
+let noteT;
+$('pd-note').oninput=()=>{const f=curFile,v=$('pd-note').value;clearTimeout(noteT);$('pd-saved').textContent='Saving…';
+  noteT=setTimeout(async()=>{await F.setDoc(F.doc(db,'photos',f),{note:v,updatedAt:F.serverTimestamp()},{merge:true});$('pd-saved').textContent='Saved'},500)};
+
+async function tag(f,slug){
+  if(slugsOf(f).includes(slug))return;
+  try{
+    if(!items[slug])await F.setDoc(F.doc(db,'items',slug),{name:slug.replace(/-/g,' '),category:'',quantity:1,suggestedPrice:null,notes:'',fbDescription:'',pricePaid:null,askingPrice:null,soldPrice:null,createdAt:F.serverTimestamp(),updatedAt:F.serverTimestamp()});
+    await F.setDoc(F.doc(db,'photos',f),{slugs:F.arrayUnion(slug),updatedAt:F.serverTimestamp()},{merge:true});
+    toast(`Copying to ${slug}/…`);
+    const src=S.ref(rawSt,f);
+    const [bytes,meta]=await Promise.all([S.getBytes(src),S.getMetadata(src)]);
+    await S.uploadBytes(S.ref(itemSt,`${slug}/${subOf(f)}/${f}`),bytes,{contentType:meta.contentType});
+    toast(`Tagged ${slug} and copied the file`);
+  }catch(e){toast('Problem tagging: '+e.message)}
+}
+async function untag(f,slug){
+  try{
+    await F.setDoc(F.doc(db,'photos',f),{slugs:F.arrayRemove(slug),updatedAt:F.serverTimestamp()},{merge:true});
+    toast(`Removed ${slug} tag (files kept)`);
+  }catch(e){toast('Problem removing: '+e.message)}
+}
+
+// ---------- type-ahead ----------
+let opts=[],sel=0;
+function closeTA(){$('pd-ul').hidden=true;$('pd-in').setAttribute('aria-expanded','false')}
+function renderTA(){
+  const raw=$('pd-in').value,q=slugify(raw);
+  if(!raw.trim()){closeTA();return}
+  const have=new Set(slugsOf(curFile));
+  const all=Object.keys(items).filter(s=>!have.has(s));
+  const ql=raw.toLowerCase().trim();
+  const m=all.map(s=>{const n=(items[s].name||'').toLowerCase();const sc=s.startsWith(q)?0:s.includes(q)?1:n.includes(ql)?2:9;return [sc,s]}).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[1].localeCompare(b[1])).slice(0,12).map(x=>({slug:x[1]}));
+  if(q&&!items[q]&&!have.has(q))m.push({slug:q,isNew:true});
+  opts=m;sel=0;
+  $('pd-ul').innerHTML=m.map((o,i)=>o.isNew?`<li class="new" role="option" data-i="${i}" aria-selected="${i===sel}">+ Create new slug “${esc(o.slug)}”</li>`:`<li role="option" data-i="${i}" aria-selected="${i===sel}">${esc(o.slug)}<small>${esc(items[o.slug]?.name||'')}</small></li>`).join('')||'<li class="none">No matches</li>';
+  $('pd-ul').hidden=false;$('pd-in').setAttribute('aria-expanded','true');
+}
+function pick(i){const o=opts[i];if(!o)return;$('pd-in').value='';closeTA();tag(curFile,o.slug);$('pd-in').focus()}
+$('pd-in').oninput=renderTA;
+$('pd-in').onkeydown=e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!opts.length)return;sel=(sel+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length;[...$('pd-ul').children].forEach((li,i)=>li.setAttribute('aria-selected',i===sel))}
+  else if(e.key==='Enter'){e.preventDefault();pick(sel)}
+  else if(e.key==='Escape'&&!$('pd-ul').hidden){e.preventDefault();closeTA()}
+};
+$('pd-ul').onmousedown=e=>{const li=e.target.closest('[data-i]');if(li){e.preventDefault();pick(+li.dataset.i)}};
+$('pd-in').onblur=()=>setTimeout(closeTA,150);
+
+// ---------- items view ----------
+const money=v=>v==null||v===''?'':'$'+Number(v).toFixed(2).replace(/\.00$/,'');
+function photosFor(slug){return files.filter(f=>slugsOf(f).includes(slug))}
+function renderItems(){
+  const cats=[...new Set(Object.values(items).map(i=>i.category).filter(Boolean))].sort();
+  $('cats').innerHTML=cats.map(c=>`<option value="${esc(c)}">`).join('');
+  const all=Object.entries(items);
+  const sum=k=>all.reduce((a,[,i])=>a+(Number(i[k])||0),0);
+  const isSold=i=>i.soldPrice!=null&&i.soldPrice!=='';
+  $('totals').innerHTML=`<div><b>${all.filter(([,i])=>!isSold(i)).length}</b>left to sell</div><div><b>${money(sum('suggestedPrice'))||'$0'}</b>suggested total</div><div><b>${money(sum('askingPrice'))||'$0'}</b>asking total</div><div><b>${all.filter(([,i])=>isSold(i)).length}</b>sold</div><div><b>${money(sum('soldPrice'))||'$0'}</b>sold total</div>`;
+  if($('v-items').hidden)return;
+  const q=$('iq').value.trim().toLowerCase(),st=$('if').value;
+  const list=all.filter(([s,i])=>(st==='all'||(st==='sold'?isSold(i):st==='unsold'?!isSold(i):(i.askingPrice==null||i.askingPrice==='')))&&(!q||s.includes(q)||(i.name||'').toLowerCase().includes(q))).sort((a,b)=>a[0].localeCompare(b[0]));
+  $('icount').textContent=`${list.length} of ${all.length} slugs`;
+  $('ilist').innerHTML=list.map(([s,i])=>{const ph=photosFor(s);return `<button class="it" data-s="${esc(s)}"><div class="im" data-f="${esc(ph.find(f=>kindOf(f)!=='receipt')||'')}"></div><div class="t"><b>${esc(i.name||s)}</b><span class="chip">${esc(s)}</span><div class="p">${Number(i.quantity)>1?'qty '+i.quantity+' · ':''}${ph.length} photo${ph.length==1?'':'s'}${i.suggestedPrice!=null&&i.suggestedPrice!==''?' · suggested '+money(i.suggestedPrice):''}${i.askingPrice!=null&&i.askingPrice!==''?' · asking '+money(i.askingPrice):''}${i.soldPrice!=null&&i.soldPrice!==''?' · sold '+money(i.soldPrice):''}</div></div>${isSold(i)?'<span class="st sold">sold</span>':''}</button>`}).join('');
+  $('ilist').querySelectorAll('.im[data-f]').forEach(el=>{if(el.dataset.f)io.observe(el)});
+}
+$('iq').oninput=renderItems;$('if').onchange=renderItems;
+$('ilist').onclick=e=>{const b=e.target.closest('.it');if(b)openItem(b.dataset.s)};
+
+let curSlug=null;
+const FIELDS=['name','category','quantity','pricePaid','suggestedPrice','askingPrice','soldPrice','fbDescription','notes'];
+const NUM=new Set(['quantity','pricePaid','suggestedPrice','askingPrice','soldPrice']);
+function openItem(slug){
+  curSlug=slug;const i=items[slug]||{};
+  $('id-slug').textContent=slug;$('id-saved').textContent='';
+  FIELDS.forEach(k=>{$('f-'+k).value=i[k]??''});
+  fillItemThumbs();$('idlg').showModal();
+}
+function fillItemThumbs(){
+  const ph=photosFor(curSlug);
+  $('id-thumbs').innerHTML=ph.map(f=>`<img data-f="${esc(f)}" alt="${esc(f)}">`).join('')||'<span class="none">No photos tagged yet</span>';
+  $('id-thumbs').querySelectorAll('img').forEach(async im=>{im.src=await urlFor(im.dataset.f)});
+}
+$('id-thumbs').onclick=e=>{const im=e.target.closest('img');if(im){$('idlg').close();curList=photosFor(curSlug);openPhoto(im.dataset.f)}};
+let itT;
+FIELDS.forEach(k=>{$('f-'+k).addEventListener('input',()=>{
+  const slug=curSlug;clearTimeout(itT);$('id-saved').textContent='Saving…';
+  itT=setTimeout(async()=>{
+    const d={updatedAt:F.serverTimestamp()};
+    FIELDS.forEach(f=>{const v=$('f-'+f).value;d[f]=NUM.has(f)?(v===''?null:Number(v)):v});
+    await F.setDoc(F.doc(db,'items',slug),d,{merge:true});$('id-saved').textContent='Saved';
+  },500)})});
+
+let delArm=false;
+$('id-del').onclick=async()=>{
+  if(!delArm){delArm=true;$('id-del').textContent='Tap again to delete '+curSlug;setTimeout(()=>{delArm=false;$('id-del').textContent='Delete this slug'},4000);return}
+  delArm=false;const slug=curSlug;
+  try{
+    const b=F.writeBatch(db);
+    Object.entries(photos).filter(([,p])=>(p.slugs||[]).includes(slug)).forEach(([f])=>b.update(F.doc(db,'photos',f),{slugs:F.arrayRemove(slug),updatedAt:F.serverTimestamp()}));
+    b.delete(F.doc(db,'items',slug));await b.commit();
+    $('idlg').close();$('id-del').textContent='Delete this slug';toast(`Deleted ${slug} (files kept)`);
+  }catch(e){toast('Problem deleting: '+e.message)}
+};
+$('newitem').onclick=async()=>{
+  const raw=prompt('New slug (letters, numbers, dashes):');if(!raw)return;
+  const s=slugify(raw);if(!s)return;
+  if(items[s]){openItem(s);return}
+  await F.setDoc(F.doc(db,'items',s),{name:raw.trim(),category:'',quantity:1,suggestedPrice:null,notes:'',fbDescription:'',pricePaid:null,askingPrice:null,soldPrice:null,createdAt:F.serverTimestamp(),updatedAt:F.serverTimestamp()});
+  openItem(s);
+};
+
+// ---------- add photos from the phone ----------
+let addTo=null;
+$('addph').onclick=()=>{addTo=null;$('pick').click()};
+$('snap').onclick=()=>{addTo=null;$('cam').click()};
+$('id-add').onclick=()=>{addTo=curSlug;$('pick').click()};
+$('id-snap').onclick=()=>{addTo=curSlug;$('cam').click()};
+['pick','cam'].forEach(id=>$(id).onchange=async e=>{const fl=[...e.target.files];e.target.value='';const slug=addTo;addTo=null;if(fl.length)await uploadAll(fl,slug)});
+const pad=n=>String(n).padStart(2,'0');
+function baseName(f){
+  // Keep the phone camera's own name (20261213_190526.jpg); otherwise name it by when it was taken
+  if(/^\d{8}_\d{6}[\w-]*\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))return f.name;
+  const d=new Date(f.lastModified||Date.now());
+  let ext=(f.name.match(/\.(\w+)$/)?.[1]||f.type.split('/')[1]||'jpg').toLowerCase();if(ext==='jpeg')ext='jpg';
+  return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${ext}`;
+}
+async function exists(n){try{await S.getMetadata(S.ref(rawSt,n));return true}catch(e){return false}}
+async function freeName(n,taken){
+  const b=n.replace(/\.\w+$/,''),x=n.match(/\.\w+$/)?.[0]||'';let m=n,i=2;
+  while(taken.has(m)||files.includes(m)||await exists(m))m=`${b}_${i++}${x}`;
+  taken.add(m);return m;
+}
+function prog(t){$('upst').textContent=t;$('upst').hidden=!t;$('id-upst').textContent=t}
+async function uploadAll(fl,slug){
+  const done=[],taken=new Set();
+  for(const [k,f] of fl.entries()){
+    prog(`Uploading photo ${k+1} of ${fl.length}…`);
+    try{const n=await freeName(baseName(f),taken);await S.uploadBytes(S.ref(rawSt,n),f,{contentType:f.type||'image/jpeg'});done.push(n)}
+    catch(e){toast(`Could not upload ${f.name}: ${e.code||e.message}`)}
+  }
+  if(!done.length){prog('');return}
+  files=[...new Set([...files,...done])].sort();
+  if(slug){
+    for(const [k,n] of done.entries()){prog(`Tagging ${k+1} of ${done.length} as ${slug}…`);await tag(n,slug)}
+    prog('');fillItemThumbs();renderItems();toast(`Added ${done.length} photo${done.length>1?'s':''} to ${slug}`);return;
+  }
+  prog('');renderPhotos();renderItems();
+  toast(`Uploaded ${done.length} photo${done.length>1?'s':''}. Tag ${done.length>1?'them':'it'} now.`);
+  curList=done;openPhoto(done[0]);
+}
+
+window.addEventListener('beforeprint',()=>{document.querySelectorAll('#ilist .im[data-f]').forEach(el=>{if(el.dataset.f&&!el.style.backgroundImage){io.unobserve(el);loadThumb(el)}})});
+// ---------- tabs & dialogs ----------
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  $('v-photos').hidden=b.dataset.t!=='photos';$('v-items').hidden=b.dataset.t!=='items';
+  renderPhotos();renderItems();
+});
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
+document.addEventListener('keydown',e=>{if($('pd').open&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}});
+</script>
+</body>
+</html>
