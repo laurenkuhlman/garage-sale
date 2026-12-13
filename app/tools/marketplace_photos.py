@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Download every Marketplace-visible photo into one folder per item slug.
+
+Run in Google Cloud Shell (signed in as the app's owner):
+    python3 marketplace_photos.py            # skips sold and hidden items
+    python3 marketplace_photos.py --all      # includes sold and hidden items
+
+Uses the same rules as the app's Marketplace view: receipts are never
+included, photos unchecked as "In Marketplace" are skipped, the cover photo
+is first, then your own photos, then store photos, each by file name.
+Output: ./marketplace-photos/<slug>/<slug>-1.jpg ... and marketplace-photos.zip
+"""
+import json, os, re, shutil, subprocess, sys, urllib.request
+
+PROJECT = "garage-sale-517601"
+RAW = "gs://raw-garage-sale-photos"
+OUT = "marketplace-photos"
+CACHE = ".marketplace-cache"
+BASE = f"https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents"
+
+
+def token():
+    return subprocess.check_output(["gcloud", "auth", "print-access-token"], text=True).strip()
+
+
+def value(v):
+    """Turn a Firestore REST value into plain Python."""
+    if v is None:
+        return None
+    k, x = next(iter(v.items()))
+    if k == "nullValue":
+        return None
+    if k == "integerValue":
+        return int(x)
+    if k == "arrayValue":
+        return [value(i) for i in x.get("values", [])]
+    if k == "mapValue":
+        return {a: value(b) for a, b in x.get("fields", {}).items()}
+    return x  # stringValue, doubleValue, booleanValue, timestampValue
+
+
+def collection(name, tok):
+    docs, page = {}, ""
+    while True:
+        url = f"{BASE}/{name}?pageSize=300" + (f"&pageToken={page}" if page else "")
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {tok}"})
+        data = json.load(urllib.request.urlopen(req))
+        for d in data.get("documents", []):
+            docs[d["name"].rsplit("/", 1)[1]] = {k: value(v) for k, v in d.get("fields", {}).items()}
+        page = data.get("nextPageToken")
+        if not page:
+            return docs
+
+
+def kind_of(f, photos):
+    k = (photos.get(f) or {}).get("kind")
+    if k:
+        return k
+    if re.match(r"(?i)^screencapture", f):
+        return "receipt"
+    return "mine" if re.match(r"^\d{8}_\d{6}", f) else "store"
+
+
+def plan(items, photos, files, include_all=False):
+    """slug -> ordered list of raw file names to use."""
+    out = {}
+    for slug, it in sorted(items.items()):
+        sold = it.get("soldPrice") not in (None, "")
+        if not include_all and (it.get("hidden") or sold):
+            continue
+        ex, cover = set(it.get("fbExclude") or []), it.get("fbCover")
+        ph = [f for f in files if slug in ((photos.get(f) or {}).get("slugs") or [])
+              and kind_of(f, photos) != "receipt" and f not in ex]
+        ph.sort(key=lambda f: (f != cover, kind_of(f, photos) != "mine", f))
+        if ph:
+            out[slug] = ph
+    return out
+
+
+def main():
+    include_all = "--all" in sys.argv
+    tok = token()
+    print("Reading items and photo tags from Firestore…")
+    items, photos = collection("items", tok), collection("photos", tok)
+    files = sorted(subprocess.check_output(["gcloud", "storage", "ls", RAW + "/"], text=True).split())
+    files = [f.rsplit("/", 1)[1] for f in files if not f.endswith("/")]
+    p = plan(items, photos, files, include_all)
+    need = sorted({f for fs in p.values() for f in fs})
+    print(f"{len(p)} items, {len(need)} photos to download")
+    os.makedirs(CACHE, exist_ok=True)
+    missing = [f for f in need if not os.path.exists(os.path.join(CACHE, f))]
+    if missing:
+        subprocess.run(["gcloud", "storage", "cp", "-I", CACHE + "/"],
+                       input="\n".join(f"{RAW}/{f}" for f in missing), text=True, check=True)
+    shutil.rmtree(OUT, ignore_errors=True)
+    for slug, fs in p.items():
+        os.makedirs(os.path.join(OUT, slug))
+        for k, f in enumerate(fs, 1):
+            ext = f.rsplit(".", 1)[-1].lower().replace("jpeg", "jpg")
+            shutil.copy2(os.path.join(CACHE, f), os.path.join(OUT, slug, f"{slug}-{k}.{ext}"))
+    shutil.make_archive(OUT, "zip", ".", OUT)
+    print(f"Done: {OUT}/ ({len(p)} folders) and {OUT}.zip")
+
+
+if __name__ == "__main__":
+    main()
