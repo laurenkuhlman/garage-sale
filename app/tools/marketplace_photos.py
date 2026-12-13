@@ -82,8 +82,8 @@ def main():
     tok = token()
     print("Reading items and photo tags from Firestore…")
     items, photos = collection("items", tok), collection("photos", tok)
-    files = sorted(subprocess.check_output(["gcloud", "storage", "ls", RAW + "/"], text=True).split())
-    files = [f.rsplit("/", 1)[1] for f in files if not f.endswith("/")]
+    lines = subprocess.check_output(["gcloud", "storage", "ls", RAW + "/"], text=True).splitlines()
+    files = sorted(f.strip()[len(RAW) + 1:] for f in lines if f.strip().startswith(RAW + "/") and not f.strip().endswith("/"))
     p = plan(items, photos, files, include_all)
     need = sorted({f for fs in p.values() for f in fs})
     print(f"{len(p)} items, {len(need)} photos to download")
