@@ -9,6 +9,7 @@ Uses the same rules as the app's Marketplace view: receipts are never
 included, photos unchecked as "In Marketplace" are skipped, the cover photo
 is first, then your own photos, then store photos, each by file name.
 Photos marked "Hide from public" in the app are never included.
+Free ($0) items are never exported, even with --all.
 The EXTRA_AT_END photos are added to the end of every folder as
 <slug>-z1.jpg, <slug>-z2.jpg ... so they sort after the item's own photos.
 Output: ./marketplace-photos/<slug>/<slug>-1.jpg ... and marketplace-photos.zip
@@ -70,12 +71,25 @@ def private(f, photos):
     return bool((photos.get(f) or {}).get("private"))
 
 
+def is_free(it):
+    """Asking price, else suggested price, is 0. Free items are never posted."""
+    p = it.get("askingPrice")
+    if p in (None, ""):
+        p = it.get("suggestedPrice")
+    try:
+        return p not in (None, "") and float(p) == 0
+    except (TypeError, ValueError):
+        return False
+
+
 def plan(items, photos, files, include_all=False, extra=()):
     """slug -> (ordered item photos, extra photos for the end)."""
     extra = [f for f in extra if f in files and not private(f, photos)]
     out = {}
     for slug, it in sorted(items.items()):
         sold = it.get("soldPrice") not in (None, "")
+        if is_free(it):
+            continue
         if not include_all and (it.get("hidden") or sold):
             continue
         ex, cover = set(it.get("fbExclude") or []), it.get("fbCover")

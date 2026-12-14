@@ -74,6 +74,8 @@ label.f textarea{min-height:110px;resize:vertical}
 .cpv.desc{font-size:15px;font-weight:400;max-height:40vh;overflow:auto}
 .cp .btn{align-self:flex-start}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:8px}
+.freewarn{background:#fff3cd;border:2px solid #e0a800;border-radius:10px;padding:10px 12px;font-size:14px}
+#ldlg.free [data-copy],#ldlg.free #ld-dl,#ldlg.free #ld-share{opacity:.35;pointer-events:none}
 .lp{margin:0;border:2px solid var(--acc);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg)}
 .lp.off{border-color:var(--line);opacity:.5}
 .lp img{width:100%;aspect-ratio:1;object-fit:cover;background:#000;cursor:grab}
@@ -191,6 +193,7 @@ main{padding:0;max-width:none}
 <dialog id="ldlg"><div class="dlg">
   <div class="dlg-h"><b id="ld-slug"></b><button class="btn" id="ld-edit">Edit item</button><button class="btn" data-close>Close</button></div>
   <div class="dlg-b">
+    <div class="freewarn" id="ld-free" hidden><b>Free item: not posted.</b> Free and $0 items never go on Facebook Marketplace or the public page. Anyone who's at the sale can take it.</div>
     <div class="cp"><div class="kind">Title</div><div class="cpv" id="ld-title"></div><button class="btn primary" data-copy="title">Copy title</button></div>
     <div class="cp"><div class="kind">Price</div><div class="cpv" id="ld-price"></div><button class="btn" data-copy="price">Copy price</button></div>
     <div class="cp"><div class="kind">Description (item text + your template)</div><pre class="cpv desc" id="ld-desc"></pre><button class="btn primary" data-copy="desc">Copy description</button></div>
@@ -461,6 +464,8 @@ $('newitem').onclick=async()=>{
 const extOf=f=>(f.match(/\.(\w+)$/)?.[1]||'jpg').toLowerCase();
 const typeOf=f=>({png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'})[extOf(f)]||'image/jpeg';
 const priceOf=i=>i.askingPrice!=null&&i.askingPrice!==''?i.askingPrice:(i.suggestedPrice!=null&&i.suggestedPrice!==''?i.suggestedPrice:null);
+// Free ($0) items are never posted: not on the public page, not on Marketplace. People at the sale can just take them.
+const isFree=i=>{const p=priceOf(i||{});return p!=null&&Number(p)===0};
 function mktPhotos(slug){ // every non-receipt photo, cover first, with its include flag
   const i=items[slug]||{},ex=new Set(i.fbExclude||[]);
   const ph=photosFor(slug).filter(f=>kindOf(f)!=='receipt');
@@ -478,6 +483,7 @@ let ldSlug=null;
 function openListing(slug){ldSlug=slug;$('ld-slug').textContent=slug;renderListing();if(!$('ldlg').open)$('ldlg').showModal()}
 function renderListing(){
   const slug=ldSlug,i=items[slug]||{},p=priceOf(i),q=Number(i.quantity)||1;
+  $('ld-free').hidden=!isFree(i);$('ldlg').classList.toggle('free',isFree(i));
   $('ld-title').textContent=i.name||slug;
   $('ld-price').textContent=p==null?'No price yet: set an asking or suggested price':money(p)+(q>1?` each · ${q} available`:'');
   $('ld-desc').textContent=descOf(slug)||'No description yet. Add one in Edit item, or write a template.';
@@ -492,6 +498,7 @@ $('id-mkt').onclick=()=>{$('idlg').close();openListing(curSlug)};
 $('ld-edit').onclick=()=>{$('ldlg').close();openItem(ldSlug)};
 $('ldlg').addEventListener('click',async e=>{
   const c=e.target.closest('[data-copy]');
+  if(c&&isFree(items[ldSlug])){toast('Free items are not posted');return}
   if(c){const t={title:$('ld-title').textContent,price:String(priceOf(items[ldSlug]||{})??''),desc:descOf(ldSlug)}[c.dataset.copy];
     try{await navigator.clipboard.writeText(t);toast('Copied '+c.dataset.copy)}catch(err){toast('Could not copy: '+err.message)}return}
   const cv=e.target.closest('[data-cover]');
@@ -513,7 +520,8 @@ async function photoFiles(slug){
   return Promise.all(fs.map(async(f,k)=>new File([await S.getBytes(S.ref(rawSt,f))],`${slug}-${k+1}.${extOf(f)}`,{type:typeOf(f)})));
 }
 $('ld-dl').onclick=async()=>{
-  const slug=ldSlug;if(!included(slug).length){toast('No photos selected');return}
+  const slug=ldSlug;if(isFree(items[slug])){toast('Free items are not posted');return}
+  if(!included(slug).length){toast('No photos selected');return}
   prog('Getting photos…');
   try{const fl=await photoFiles(slug);
     for(const f of fl){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,350))}
@@ -522,7 +530,8 @@ $('ld-dl').onclick=async()=>{
   prog('');
 };
 $('ld-share').onclick=async()=>{
-  const slug=ldSlug;if(!included(slug).length){toast('No photos selected');return}
+  const slug=ldSlug;if(isFree(items[slug])){toast('Free items are not posted');return}
+  if(!included(slug).length){toast('No photos selected');return}
   prog('Getting photos…');
   try{const fl=await photoFiles(slug);prog('');
     if(!navigator.canShare?.({files:fl})){toast('This device cannot share photos. Use Download instead.');return}
@@ -535,7 +544,7 @@ const pubT={};
 function schedulePublish(slug){clearTimeout(pubT[slug]);pubT[slug]=setTimeout(()=>publishItem(slug).catch(e=>toast('Public page not updated: '+e.message)),900)}
 async function publishItem(slug){
   const i=items[slug],ref=F.doc(db,'public',slug);
-  if(!i||i.hidden){await F.deleteDoc(ref);return}
+  if(!i||i.hidden||isFree(i)){await F.deleteDoc(ref);return}
   const photos=await Promise.all(included(slug).map(f=>urlFor(f)));
   await F.setDoc(ref,{title:i.name||slug,price:priceOf(i),quantity:Number(i.quantity)||1,category:i.category||'',
     description:fill(i.fbDescription,slug).trim(),photos,sold:soldOf(i),updatedAt:F.serverTimestamp()});
@@ -548,7 +557,7 @@ $('t-pub').onclick=async()=>{
     const slugs=Object.keys(items);let n=0;
     for(const s of slugs){await publishItem(s);$('t-pubmsg').textContent=`Updating… ${++n} of ${slugs.length}`}
     await F.setDoc(F.doc(db,'publicInfo','about'),{intro:settings.intro||'',updatedAt:F.serverTimestamp()});
-    $('t-pubmsg').textContent=`Public page updated: ${slugs.filter(s=>!items[s].hidden).length} items shown.`;
+    $('t-pubmsg').textContent=`Public page updated: ${slugs.filter(s=>!items[s].hidden&&!isFree(items[s])).length} items shown (free items are never posted).`;
   }catch(e){$('t-pubmsg').textContent='Could not update the public page: '+e.message}
   $('t-pub').disabled=false;
 };

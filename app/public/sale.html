@@ -68,7 +68,8 @@ try{
   const app=initializeApp(await fetch('/__/firebase/init.json').then(r=>r.json()));
   const db=F.getFirestore(app);
   const [snap,about]=await Promise.all([F.getDocs(F.collection(db,'public')),F.getDoc(F.doc(db,'publicInfo','about')).catch(()=>null)]);
-  items=snap.docs.map(d=>({slug:d.id,...d.data()})).sort((a,b)=>(a.sold?1:0)-(b.sold?1:0)||String(a.title).localeCompare(String(b.title)));
+  // Free ($0) items are never shown here, even if one slipped through.
+  items=snap.docs.map(d=>({slug:d.id,...d.data()})).filter(i=>!(i.price!=null&&i.price!==''&&Number(i.price)===0)).sort((a,b)=>(a.sold?1:0)-(b.sold?1:0)||String(a.title).localeCompare(String(b.title)));
   $('intro').textContent=about?.data()?.intro||'';
 }catch(e){$('grid').innerHTML='<p class="empty">The list could not be loaded right now. Try again in a minute.</p>';throw e}
 function cats(){
