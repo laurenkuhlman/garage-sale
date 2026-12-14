@@ -23,7 +23,10 @@ main{padding:12px 14px 80px;max-width:1300px;margin:0 auto}
 .count{font-size:13px;color:var(--mute);margin-bottom:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column}
-.tile .im{aspect-ratio:1;background:#000 center/cover no-repeat}
+.tile .im{aspect-ratio:1;background:#000 center/cover no-repeat;position:relative}
+.hid{position:absolute;top:6px;left:6px;background:#1d1a15;color:#fff;font:700 11px system-ui,sans-serif;padding:2px 7px;border-radius:6px}
+.priv{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.priv input{width:20px;height:20px}
 .tile .meta{padding:6px 8px;font-size:12px}
 .tile .fn{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
@@ -118,7 +121,7 @@ main{padding:0;max-width:none}
   <section id="v-photos">
     <div class="bar">
       <input id="pq" type="search" placeholder="Search file name or slug">
-      <select id="pf"><option value="all">All photos</option><option value="untagged">Untagged</option><option value="mine">My photos</option><option value="store">Store photos</option><option value="receipt">Receipts</option></select>
+      <select id="pf"><option value="all">All photos</option><option value="untagged">Untagged</option><option value="mine">My photos</option><option value="store">Store photos</option><option value="receipt">Receipts</option><option value="hidden">Hidden from public</option></select>
       <button class="btn primary" id="addph">Add photos</button>
       <button class="btn" id="snap">Take photo</button>
       <button class="btn" id="refresh">Check for new photos</button>
@@ -152,6 +155,7 @@ main{padding:0;max-width:none}
   <div class="dlg-b">
     <img class="big" id="pd-img" alt="">
     <div><div class="kind" id="pd-kind"></div><div class="chips" id="pd-chips"></div></div>
+    <label class="priv"><input type="checkbox" id="pd-priv"> Hide from public (website and Marketplace)</label>
     <div class="ta" id="pd-ta"><input id="pd-in" placeholder="Add a slug: type to search, or type a new one" autocomplete="off" autocapitalize="none" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pd-ul"><ul id="pd-ul" role="listbox" hidden></ul></div>
     <label class="f">Photo note<textarea id="pd-note" placeholder="Anything about this photo"></textarea></label>
     <span class="saved" id="pd-saved"></span>
@@ -279,11 +283,13 @@ async function loadThumb(el){try{el.style.backgroundImage=`url("${await urlFor(e
 
 // ---------- photos view ----------
 const slugsOf=f=>photos[f]?.slugs||[];
+const privOf=f=>!!photos[f]?.private; // hidden from the public page and Marketplace for every item
 function filtered(){
   const q=$('pq').value.trim().toLowerCase(),k=$('pf').value;
   return files.filter(f=>{
     const s=slugsOf(f);
     if(k==='untagged'&&s.length)return false;
+    if(k==='hidden'&&!privOf(f))return false;
     if(['mine','store','receipt'].includes(k)&&kindOf(f)!==k)return false;
     if(q&&!f.toLowerCase().includes(q)&&!s.some(x=>x.includes(q)))return false;
     return true});
@@ -293,7 +299,7 @@ function renderPhotos(){
   curList=filtered();
   const untagged=files.filter(f=>!slugsOf(f).length).length;
   $('pcount').textContent=`${curList.length} of ${files.length} photos · ${untagged} untagged`;
-  $('pgrid').innerHTML=curList.map(f=>`<button class="tile" data-f="${esc(f)}"><div class="im" data-f="${esc(f)}"${urls[f]?'':''}></div><div class="meta"><div class="fn">${esc(f)}</div><div class="chips">${slugsOf(f).map(s=>`<span class="chip">${esc(s)}</span>`).join('')||'<span class="none">No slug</span>'}</div></div></button>`).join('');
+  $('pgrid').innerHTML=curList.map(f=>`<button class="tile" data-f="${esc(f)}"><div class="im" data-f="${esc(f)}">${privOf(f)?'<span class="hid">Hidden</span>':''}</div><div class="meta"><div class="fn">${esc(f)}</div><div class="chips">${slugsOf(f).map(s=>`<span class="chip">${esc(s)}</span>`).join('')||'<span class="none">No slug</span>'}</div></div></button>`).join('');
   $('pgrid').querySelectorAll('.im').forEach(el=>io.observe(el));
 }
 $('pq').oninput=renderPhotos;$('refresh').onclick=refreshFiles;$('pf').onchange=renderPhotos;
@@ -309,9 +315,15 @@ async function openPhoto(f){
 function step(d){const i=curList.indexOf(curFile);const n=curList[i+d];if(n)openPhoto(n)}
 $('pd-prev').onclick=()=>step(-1);$('pd-next').onclick=()=>step(1);
 function renderChips(){
-  const s=slugsOf(curFile);
+  const s=slugsOf(curFile);$('pd-priv').checked=privOf(curFile);
   $('pd-chips').innerHTML=s.map(x=>`<span class="chip">${esc(x)}<button data-rm="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`).join('')||'<span class="none">No slugs yet</span>';
 }
+$('pd-priv').onchange=async e=>{
+  const f=curFile,on=e.target.checked;
+  try{await F.setDoc(F.doc(db,'photos',f),{private:on,updatedAt:F.serverTimestamp()},{merge:true});
+    slugsOf(f).forEach(schedulePublish);toast(on?'Hidden from the public page and Marketplace':'Photo can be shown publicly again')}
+  catch(err){e.target.checked=!on;toast('Could not save: '+err.message)}
+};
 $('pd-chips').onclick=e=>{const b=e.target.closest('[data-rm]');if(b)untag(curFile,b.dataset.rm)};
 
 let noteT;
@@ -433,8 +445,8 @@ const priceOf=i=>i.askingPrice!=null&&i.askingPrice!==''?i.askingPrice:(i.sugges
 function mktPhotos(slug){ // every non-receipt photo, cover first, with its include flag
   const i=items[slug]||{},ex=new Set(i.fbExclude||[]);
   const ph=photosFor(slug).filter(f=>kindOf(f)!=='receipt');
-  ph.sort((a,b)=>(b===i.fbCover)-(a===i.fbCover)||(kindOf(a)==='mine'?0:1)-(kindOf(b)==='mine'?0:1)||a.localeCompare(b));
-  return ph.map(f=>({f,on:!ex.has(f)}));
+  ph.sort((a,b)=>privOf(a)-privOf(b)||(b===i.fbCover)-(a===i.fbCover)||(kindOf(a)==='mine'?0:1)-(kindOf(b)==='mine'?0:1)||a.localeCompare(b));
+  return ph.map(f=>({f,priv:privOf(f),on:!ex.has(f)&&!privOf(f)}));
 }
 const included=slug=>mktPhotos(slug).filter(x=>x.on).map(x=>x.f);
 function fill(t,slug){
@@ -452,9 +464,9 @@ function renderListing(){
   $('ld-desc').textContent=descOf(slug)||'No description yet. Add one in Edit item, or write a template.';
   const ph=mktPhotos(slug),receipts=photosFor(slug).filter(f=>kindOf(f)==='receipt').length;
   $('ld-pcount').textContent=`${ph.filter(x=>x.on).length} of ${ph.length} selected${receipts?` · ${receipts} receipt${receipts>1?'s':''} never posted`:''}`;
-  $('ld-photos').innerHTML=ph.map(({f,on},k)=>`<figure class="lp${on?'':' off'}"><img draggable="true" data-f="${esc(f)}" alt="${esc(f)}"><figcaption>
-    <label><input type="checkbox" data-inc="${esc(f)}"${on?' checked':''}> In Marketplace</label>
-    ${k===0&&on?'<span class="cov">Cover photo</span>':`<button data-cover="${esc(f)}">Make cover</button>`}</figcaption></figure>`).join('')||'<span class="none">No photos tagged with this slug yet</span>';
+  $('ld-photos').innerHTML=ph.map(({f,on,priv},k)=>`<figure class="lp${on?'':' off'}"><img draggable="true" data-f="${esc(f)}" alt="${esc(f)}"><figcaption>
+    ${priv?'<span class="none">Hidden from public. Change it in Photos.</span>':`<label><input type="checkbox" data-inc="${esc(f)}"${on?' checked':''}> In Marketplace</label>
+    ${k===0&&on?'<span class="cov">Cover photo</span>':`<button data-cover="${esc(f)}">Make cover</button>`}`}</figcaption></figure>`).join('')||'<span class="none">No photos tagged with this slug yet</span>';
   $('ld-photos').querySelectorAll('img').forEach(async im=>{im.src=await urlFor(im.dataset.f)});
 }
 $('id-mkt').onclick=()=>{$('idlg').close();openListing(curSlug)};
