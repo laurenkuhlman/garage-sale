@@ -24,6 +24,7 @@ main{padding:12px 14px 80px;max-width:1300px;margin:0 auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column}
 .tile .im{aspect-ratio:1;background:#000 center/cover no-repeat;position:relative}
+.new{position:absolute;top:6px;right:6px;background:var(--acc);color:#1d1a15;font:800 11px system-ui,sans-serif;padding:2px 7px;border-radius:6px}
 .hid{position:absolute;top:6px;left:6px;background:#1d1a15;color:#fff;font:700 11px system-ui,sans-serif;padding:2px 7px;border-radius:6px}
 .priv{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
 .priv input{width:20px;height:20px}
@@ -84,6 +85,7 @@ label.f textarea{min-height:110px;resize:vertical}
 label.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
 label.chk input{width:22px;height:22px}
 #v-tmpl{max-width:760px;display:flex;flex-direction:column;gap:12px}
+[hidden]{display:none!important}
 #gate{max-width:420px;margin:15vh auto;text-align:center;padding:0 16px}
 .totals{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .totals div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--mute)}
@@ -121,7 +123,7 @@ main{padding:0;max-width:none}
   <section id="v-photos">
     <div class="bar">
       <input id="pq" type="search" placeholder="Search file name or slug">
-      <select id="pf"><option value="all">All photos</option><option value="untagged">Untagged</option><option value="mine">My photos</option><option value="store">Store photos</option><option value="receipt">Receipts</option><option value="hidden">Hidden from public</option></select>
+      <select id="pf"><option value="all">All photos</option><option value="untagged">Untagged</option><option value="new">New at last check</option><option value="mine">My photos</option><option value="store">Store photos</option><option value="receipt">Receipts</option><option value="hidden">Hidden from public</option></select>
       <button class="btn primary" id="addph">Add photos</button>
       <button class="btn" id="snap">Take photo</button>
       <button class="btn" id="refresh">Check for new photos</button>
@@ -231,7 +233,9 @@ let items={};            // slug -> data
 let photos={};           // file -> {slugs,note}
 const urls={};           // file -> download url
 let curFile=null,curList=[];
-let settings={};          // settings/listing: template, intro
+let settings={};
+let check=null;           // settings/photoCheck: seen (file names at the last check), newFiles (what that check found)
+const isNew=f=>!!check?.newFiles?.includes(f);          // settings/listing: template, intro
 const soldOf=i=>i&&i.soldPrice!=null&&i.soldPrice!=='';
 const SITE=location.origin+'/sale.html';
 
@@ -258,11 +262,24 @@ async function start(){
     if(document.activeElement!==$('t-tmpl'))$('t-tmpl').value=settings.template||'';
     if(document.activeElement!==$('t-intro'))$('t-intro').value=settings.intro||'';
     if($('ldlg').open)renderListing()});
-  await refreshFiles();
+  check=(await F.getDoc(F.doc(db,'settings','photoCheck'))).data()||null;
+  F.onSnapshot(F.doc(db,'settings','photoCheck'),s=>{check=s.data()||null;renderPhotos()});
+  await refreshFiles(false);
 }
-async function refreshFiles(){
-  try{const r=await S.listAll(S.ref(rawSt));const before=files.length;files=r.items.map(i=>i.name).sort();renderPhotos();renderItems();if(before)toast(`${files.length-before>0?files.length-before+' new photos':'No new photos'}`)}
-  catch(e){toast('Could not list photos: '+e.message)}
+// "Check for new photos": anything not seen at the previous check is marked NEW until the next check.
+async function refreshFiles(manual=true){
+  try{const r=await S.listAll(S.ref(rawSt));files=r.items.map(i=>i.name).sort();renderPhotos();renderItems()}
+  catch(e){toast('Could not list photos: '+e.message);return}
+  try{
+    if(!check){ // first run: remember what's there now, nothing is new yet
+      await F.setDoc(F.doc(db,'settings','photoCheck'),{seen:files,newFiles:[],checkedAt:F.serverTimestamp()});
+      if(manual)toast('No new photos');return}
+    if(!manual)return;
+    const seen=new Set(check.seen||[]),fresh=files.filter(f=>!seen.has(f));
+    await F.setDoc(F.doc(db,'settings','photoCheck'),{seen:files,newFiles:fresh,checkedAt:F.serverTimestamp()});
+    toast(fresh.length?`${fresh.length} new photo${fresh.length>1?'s':''}, marked NEW`:'No new photos');
+    if(fresh.length&&$('pf').value!=='new'){$('pf').value='new';renderPhotos()}
+  }catch(e){toast('Could not save the check: '+e.message)}
 }
 
 // ---------- seed ----------
@@ -290,6 +307,7 @@ function filtered(){
     const s=slugsOf(f);
     if(k==='untagged'&&s.length)return false;
     if(k==='hidden'&&!privOf(f))return false;
+    if(k==='new'&&!isNew(f))return false;
     if(['mine','store','receipt'].includes(k)&&kindOf(f)!==k)return false;
     if(q&&!f.toLowerCase().includes(q)&&!s.some(x=>x.includes(q)))return false;
     return true});
@@ -298,11 +316,12 @@ function renderPhotos(){
   if($('v-photos').hidden)return;
   curList=filtered();
   const untagged=files.filter(f=>!slugsOf(f).length).length;
-  $('pcount').textContent=`${curList.length} of ${files.length} photos · ${untagged} untagged`;
-  $('pgrid').innerHTML=curList.map(f=>`<button class="tile" data-f="${esc(f)}"><div class="im" data-f="${esc(f)}">${privOf(f)?'<span class="hid">Hidden</span>':''}</div><div class="meta"><div class="fn">${esc(f)}</div><div class="chips">${slugsOf(f).map(s=>`<span class="chip">${esc(s)}</span>`).join('')||'<span class="none">No slug</span>'}</div></div></button>`).join('');
+  const nNew=files.filter(isNew).length;
+  $('pcount').textContent=`${curList.length} of ${files.length} photos · ${untagged} untagged${nNew?` · ${nNew} new at last check`:''}`;
+  $('pgrid').innerHTML=curList.map(f=>`<button class="tile" data-f="${esc(f)}"><div class="im" data-f="${esc(f)}">${privOf(f)?'<span class="hid">Hidden</span>':''}${isNew(f)?'<span class="new">NEW</span>':''}</div><div class="meta"><div class="fn">${esc(f)}</div><div class="chips">${slugsOf(f).map(s=>`<span class="chip">${esc(s)}</span>`).join('')||'<span class="none">No slug</span>'}</div></div></button>`).join('');
   $('pgrid').querySelectorAll('.im').forEach(el=>io.observe(el));
 }
-$('pq').oninput=renderPhotos;$('refresh').onclick=refreshFiles;$('pf').onchange=renderPhotos;
+$('pq').oninput=renderPhotos;$('refresh').onclick=()=>refreshFiles(true);$('pf').onchange=renderPhotos;
 $('pgrid').onclick=e=>{const t=e.target.closest('.tile');if(t)openPhoto(t.dataset.f)};
 
 async function openPhoto(f){
@@ -577,6 +596,7 @@ async function uploadAll(fl,slug){
   }
   if(!done.length){prog('');return}
   files=[...new Set([...files,...done])].sort();
+  if(check)F.setDoc(F.doc(db,'settings','photoCheck'),{seen:F.arrayUnion(...done)},{merge:true}).catch(()=>{});
   if(slug){
     for(const [k,n] of done.entries()){prog(`Tagging ${k+1} of ${done.length} as ${slug}…`);await tag(n,slug)}
     prog('');fillItemThumbs();renderItems();toast(`Added ${done.length} photo${done.length>1?'s':''} to ${slug}`);return;
