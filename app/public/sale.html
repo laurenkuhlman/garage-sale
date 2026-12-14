@@ -81,12 +81,12 @@ function render(){
   $('count').textContent=`${v.filter(i=>!i.sold).length} available`;
   $('grid').innerHTML=v.map(i=>{const p=(i.photos||[]).find(okUrl);const q=Number(i.quantity)||1;
     return `<button class="card${i.sold?' sold':''}" data-s="${esc(i.slug)}"><div class="im${p?'':' none'}"${p?` style="background-image:url('${esc(p)}')"`:''}>${p?'':'No photo'}${i.sold?'<span class="sold-tag">Sold</span>':''}</div>
-    <div class="b"><b>${esc(i.title)}</b><span class="price">${i.price!=null?esc(money(i.price))+(q>1?' each':''):'Make an offer'}</span>${q>1?`<span class="sub">${q} available</span>`:''}</div></button>`}).join('')||'<p class="empty">Nothing matches.</p>';
+    <div class="b"><b>${esc(i.title)}</b><span class="price">${i.price!=null?esc(money(i.price))+(q>1?' each':''):''}</span>${q>1?`<span class="sub">${q} available</span>`:''}</div></button>`}).join('')||'<p class="empty">Nothing matches.</p>';
 }
 function open(slug){
   const i=items.find(x=>x.slug===slug);if(!i)return;const q=Number(i.quantity)||1;
   $('d-title').textContent=i.title;
-  $('d-price').textContent=i.sold?'Sold':i.price!=null?money(i.price)+(q>1?' each':''):'Make an offer';
+  $('d-price').textContent=i.sold?'Sold':i.price!=null?money(i.price)+(q>1?' each':''):'';
   $('d-sub').textContent=[q>1?q+' available':'',i.category].filter(Boolean).join(' · ');
   $('d-desc').textContent=i.description||'';
   $('d-pics').innerHTML=(i.photos||[]).filter(okUrl).map((u,k)=>`<img src="${esc(u)}" alt="${esc(i.title)}, photo ${k+1}">`).join('');
