@@ -76,6 +76,9 @@ label.f textarea{min-height:110px;resize:vertical}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:8px}
 .freewarn{background:#fff3cd;border:2px solid #e0a800;border-radius:10px;padding:10px 12px;font-size:14px}
 #ldlg.free [data-copy],#ldlg.free #ld-dl,#ldlg.free #ld-share{opacity:.35;pointer-events:none}
+.thumbs img.cov{outline:3px solid var(--acc);outline-offset:-3px}
+.pcov{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.pcov .on{font-weight:700;color:var(--acc)}
 .lp{margin:0;border:2px solid var(--acc);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg)}
 .lp.off{border-color:var(--line);opacity:.5}
 .lp img{width:100%;aspect-ratio:1;object-fit:cover;background:#000;cursor:grab}
@@ -159,6 +162,7 @@ main{padding:0;max-width:none}
   <div class="dlg-b">
     <img class="big" id="pd-img" alt="">
     <div><div class="kind" id="pd-kind"></div><div class="chips" id="pd-chips"></div></div>
+    <div class="pcov" id="pd-cov"></div>
     <label class="priv"><input type="checkbox" id="pd-priv"> Hide from public (website and Marketplace)</label>
     <div class="ta" id="pd-ta"><input id="pd-in" placeholder="Add a slug: type to search, or type a new one" autocomplete="off" autocapitalize="none" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pd-ul"><ul id="pd-ul" role="listbox" hidden></ul></div>
     <label class="f">Photo note<textarea id="pd-note" placeholder="Anything about this photo"></textarea></label>
@@ -259,7 +263,7 @@ A.onAuthStateChanged(auth,async u=>{
 let started=false;
 async function start(){
   if(started)return;started=true;
-  F.onSnapshot(F.collection(db,'items'),s=>{items={};s.forEach(d=>items[d.id]=d.data());$('seed').hidden=s.size>0;renderItems();renderPhotos();if($('idlg').open)fillItemThumbs();if($('ldlg').open)renderListing()});
+  F.onSnapshot(F.collection(db,'items'),s=>{items={};s.forEach(d=>items[d.id]=d.data());$('seed').hidden=s.size>0;renderItems();renderPhotos();if($('idlg').open)fillItemThumbs();if($('ldlg').open)renderListing();if($('pd').open)renderChips()});
   F.onSnapshot(F.collection(db,'photos'),s=>{photos={};s.forEach(d=>photos[d.id]=d.data());renderPhotos();renderItems();if($('pd').open)renderChips();if($('ldlg').open)renderListing()});
   F.onSnapshot(F.doc(db,'settings','listing'),s=>{settings=s.data()||{};
     if(document.activeElement!==$('t-tmpl'))$('t-tmpl').value=settings.template||'';
@@ -338,6 +342,8 @@ function step(d){const i=curList.indexOf(curFile);const n=curList[i+d];if(n)open
 $('pd-prev').onclick=()=>step(-1);$('pd-next').onclick=()=>step(1);
 function renderChips(){
   const s=slugsOf(curFile);$('pd-priv').checked=privOf(curFile);
+  const can=kindOf(curFile)!=='receipt'&&!privOf(curFile);
+  $('pd-cov').innerHTML=can?s.filter(x=>items[x]).map(x=>items[x].fbCover===curFile?`<span class="on">Cover photo for ${esc(x)}</span>`:`<button class="btn" data-cov="${esc(x)}">Make cover for ${esc(x)}</button>`).join(''):'';
   $('pd-chips').innerHTML=s.map(x=>`<span class="chip">${esc(x)}<button data-rm="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`).join('')||'<span class="none">No slugs yet</span>';
 }
 $('pd-priv').onchange=async e=>{
@@ -345,6 +351,11 @@ $('pd-priv').onchange=async e=>{
   try{await F.setDoc(F.doc(db,'photos',f),{private:on,updatedAt:F.serverTimestamp()},{merge:true});
     slugsOf(f).forEach(schedulePublish);toast(on?'Hidden from the public page and Marketplace':'Photo can be shown publicly again')}
   catch(err){e.target.checked=!on;toast('Could not save: '+err.message)}
+};
+$('pd-cov').onclick=async e=>{
+  const b=e.target.closest('[data-cov]');if(!b)return;const slug=b.dataset.cov,f=curFile;
+  try{await F.setDoc(F.doc(db,'items',slug),{fbCover:f,fbExclude:F.arrayRemove(f),updatedAt:F.serverTimestamp()},{merge:true});schedulePublish(slug);toast(`Cover photo set for ${slug}`)}
+  catch(err){toast('Could not set cover: '+err.message)}
 };
 $('pd-chips').onclick=e=>{const b=e.target.closest('[data-rm]');if(b)untag(curFile,b.dataset.rm)};
 
@@ -410,7 +421,7 @@ function renderItems(){
   const q=$('iq').value.trim().toLowerCase(),st=$('if').value;
   const list=all.filter(([s,i])=>(st==='all'||(st==='sold'?isSold(i):st==='unsold'?!isSold(i):(i.askingPrice==null||i.askingPrice==='')))&&(!q||s.includes(q)||(i.name||'').toLowerCase().includes(q))).sort((a,b)=>a[0].localeCompare(b[0]));
   $('icount').textContent=`${list.length} of ${all.length} slugs`;
-  $('ilist').innerHTML=list.map(([s,i])=>{const ph=photosFor(s);return `<button class="it" data-s="${esc(s)}"><div class="im" data-f="${esc(ph.find(f=>kindOf(f)!=='receipt')||'')}"></div><div class="t"><b>${esc(i.name||s)}</b><span class="chip">${esc(s)}</span><div class="p">${Number(i.quantity)>1?'qty '+i.quantity+' · ':''}${ph.length} photo${ph.length==1?'':'s'}${i.suggestedPrice!=null&&i.suggestedPrice!==''?' · suggested '+money(i.suggestedPrice):''}${i.askingPrice!=null&&i.askingPrice!==''?' · asking '+money(i.askingPrice):''}${i.soldPrice!=null&&i.soldPrice!==''?' · sold '+money(i.soldPrice):''}</div></div>${isSold(i)?'<span class="st sold">sold</span>':''}</button>`}).join('');
+  $('ilist').innerHTML=list.map(([s,i])=>{const ph=photosFor(s);return `<button class="it" data-s="${esc(s)}"><div class="im" data-f="${esc(mktPhotos(s)[0]?.f||ph.find(f=>kindOf(f)!=='receipt')||'')}"></div><div class="t"><b>${esc(i.name||s)}</b><span class="chip">${esc(s)}</span><div class="p">${Number(i.quantity)>1?'qty '+i.quantity+' · ':''}${ph.length} photo${ph.length==1?'':'s'}${i.suggestedPrice!=null&&i.suggestedPrice!==''?' · suggested '+money(i.suggestedPrice):''}${i.askingPrice!=null&&i.askingPrice!==''?' · asking '+money(i.askingPrice):''}${i.soldPrice!=null&&i.soldPrice!==''?' · sold '+money(i.soldPrice):''}</div></div>${isSold(i)?'<span class="st sold">sold</span>':''}</button>`}).join('');
   $('ilist').querySelectorAll('.im[data-f]').forEach(el=>{if(el.dataset.f)io.observe(el)});
 }
 $('iq').oninput=renderItems;$('if').onchange=renderItems;
@@ -427,8 +438,8 @@ function openItem(slug){
   fillItemThumbs();$('idlg').showModal();
 }
 function fillItemThumbs(){
-  const ph=photosFor(curSlug);
-  $('id-thumbs').innerHTML=ph.map(f=>`<img data-f="${esc(f)}" alt="${esc(f)}">`).join('')||'<span class="none">No photos tagged yet</span>';
+  const cov=items[curSlug]?.fbCover,ph=photosFor(curSlug).sort((a,b)=>(b===cov)-(a===cov));
+  $('id-thumbs').innerHTML=ph.map(f=>`<img data-f="${esc(f)}" alt="${esc(f)}"${f===cov?' class="cov" title="Cover photo"':''}>`).join('')||'<span class="none">No photos tagged yet</span>';
   $('id-thumbs').querySelectorAll('img').forEach(async im=>{im.src=await urlFor(im.dataset.f)});
 }
 $('id-thumbs').onclick=e=>{const im=e.target.closest('img');if(im){$('idlg').close();curList=photosFor(curSlug);openPhoto(im.dataset.f)}};
