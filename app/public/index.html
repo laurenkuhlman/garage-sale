@@ -91,6 +91,24 @@ label.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px
 label.chk input{width:22px;height:22px}
 #v-tmpl{max-width:760px;display:flex;flex-direction:column;gap:12px}
 [hidden]{display:none!important}
+/* Marketplace tab: the left rail is pinned to fixed pixel positions so scripted clicks always land on the same button */
+body.mkt header{height:56px;box-sizing:border-box;flex-wrap:nowrap;overflow:hidden}
+#mk-rail{position:fixed;left:16px;top:72px;width:220px;z-index:4;display:grid;grid-template-columns:104px 104px;grid-auto-rows:56px;gap:12px}
+#mk-rail button{width:100%;height:56px;margin:0;font:700 16px/1 system-ui,-apple-system,sans-serif;border-radius:12px;border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap;overflow:hidden}
+#mk-rail button.wide{grid-column:1/3}
+#mk-rail button.go{background:var(--acc);border-color:var(--acc)}
+#mk-rail button:disabled{opacity:.35;cursor:default}
+#mk-rail .slot{grid-column:1/3;height:56px;overflow:hidden;font-size:13px;color:var(--mute);line-height:1.35}
+#mk-rail .slot b{display:block;font-size:15px;color:var(--ink)}
+#mk-body{margin-left:252px;max-width:900px}
+#mk-body .kind{margin-top:14px}
+#mk-title{font-size:22px;font-weight:800}
+#mk-price{font-size:20px;font-weight:800;color:var(--acc)}
+#mk-desc{white-space:pre-wrap;font:15px/1.5 system-ui,-apple-system,sans-serif;margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#mk-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+#mk-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#000}
+#mk-photos img:first-child{outline:3px solid var(--acc);outline-offset:-3px}
+#mk-jump{max-width:100%}
 #gate{max-width:420px;margin:15vh auto;text-align:center;padding:0 16px}
 .totals{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .totals div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--mute)}
@@ -120,7 +138,7 @@ main{padding:0;max-width:none}
 <div id="app" hidden>
 <header>
   <h1>Garage sale</h1>
-  <div class="tabs"><button class="tab" data-t="photos" aria-pressed="true">Photos</button><button class="tab" data-t="items" aria-pressed="false">Items</button><button class="tab" data-t="tmpl" aria-pressed="false">Template</button></div>
+  <div class="tabs"><button class="tab" data-t="photos" aria-pressed="true">Photos</button><button class="tab" data-t="items" aria-pressed="false">Items</button><button class="tab" data-t="tmpl" aria-pressed="false">Template</button><button class="tab" data-t="mkt" aria-pressed="false">Marketplace</button></div>
   <span id="who"></span>
 </header>
 <main>
@@ -145,6 +163,25 @@ main{padding:0;max-width:none}
     </div>
     <div class="count" id="icount"></div>
     <div class="list" id="ilist"></div>
+  </section>
+  <section id="v-mkt" hidden>
+    <div id="mk-rail">
+      <button id="mk-prev" aria-label="Previous item">‹ Prev</button><button id="mk-next" class="go" aria-label="Next item">Next ›</button>
+      <button id="mk-copy-title" class="wide">Copy title</button>
+      <button id="mk-copy-price" class="wide">Copy price</button>
+      <button id="mk-copy-desc" class="wide">Copy description</button>
+      <button id="mk-photos-dl" class="wide">Download photos</button>
+      <div class="slot" id="mk-pos"></div>
+      <div class="slot" id="mk-status"></div>
+    </div>
+    <div id="mk-body">
+      <select id="mk-jump" aria-label="Jump to item"></select>
+      <div class="kind">Photos (cover first)</div><div id="mk-photos"></div>
+      <div class="kind">Title</div><div id="mk-title"></div>
+      <div class="kind">Price</div><div id="mk-price"></div>
+      <div class="kind">Description</div><pre id="mk-desc"></pre>
+      <p class="hint">Only items to post are listed here: not sold, hidden, free or marked keep. Arrow keys also move between items.</p>
+    </div>
   </section>
   <section id="v-tmpl" hidden>
     <label class="f">Text added to the end of every Marketplace description<textarea id="t-tmpl" rows="10" placeholder="Porch pickup in (your neighborhood). Cash or Venmo at pickup.&#10;Price is firm. No holds, no trades, no &quot;is this available&quot; with no follow-up.&#10;See everything else we're selling: {site}"></textarea></label>
@@ -263,9 +300,9 @@ A.onAuthStateChanged(auth,async u=>{
 let started=false;
 async function start(){
   if(started)return;started=true;
-  F.onSnapshot(F.collection(db,'items'),s=>{items={};s.forEach(d=>items[d.id]=d.data());$('seed').hidden=s.size>0;renderItems();renderPhotos();if($('idlg').open)fillItemThumbs();if($('ldlg').open)renderListing();if($('pd').open)renderChips()});
-  F.onSnapshot(F.collection(db,'photos'),s=>{photos={};s.forEach(d=>photos[d.id]=d.data());renderPhotos();renderItems();if($('pd').open)renderChips();if($('ldlg').open)renderListing()});
-  F.onSnapshot(F.doc(db,'settings','listing'),s=>{settings=s.data()||{};
+  F.onSnapshot(F.collection(db,'items'),s=>{items={};s.forEach(d=>items[d.id]=d.data());$('seed').hidden=s.size>0;renderItems();renderPhotos();if($('idlg').open)fillItemThumbs();if($('ldlg').open)renderListing();if($('pd').open)renderChips();renderMkt()});
+  F.onSnapshot(F.collection(db,'photos'),s=>{photos={};s.forEach(d=>photos[d.id]=d.data());renderPhotos();renderItems();renderMkt();if($('pd').open)renderChips();if($('ldlg').open)renderListing()});
+  F.onSnapshot(F.doc(db,'settings','listing'),s=>{settings=s.data()||{};renderMkt();
     if(document.activeElement!==$('t-tmpl'))$('t-tmpl').value=settings.template||'';
     if(document.activeElement!==$('t-intro'))$('t-intro').value=settings.intro||'';
     if($('ldlg').open)renderListing()});
@@ -530,16 +567,62 @@ async function photoFiles(slug){
   const fs=included(slug);
   return Promise.all(fs.map(async(f,k)=>new File([await S.getBytes(S.ref(rawSt,f))],`${slug}-${k+1}.${extOf(f)}`,{type:typeOf(f)})));
 }
-$('ld-dl').onclick=async()=>{
-  const slug=ldSlug;if(isFree(items[slug])){toast('Free items are not posted');return}
-  if(!included(slug).length){toast('No photos selected');return}
-  prog('Getting photos…');
+async function downloadPhotos(slug){
+  if(isFree(items[slug])){toast('Free items are not posted');return 0}
+  if(!included(slug).length){toast('No photos selected');return 0}
+  prog('Getting photos…');let n=0;
   try{const fl=await photoFiles(slug);
     for(const f of fl){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,350))}
-    toast(`Downloaded ${fl.length} photo${fl.length>1?'s':''}`);
+    n=fl.length;toast(`Downloaded ${n} photo${n>1?'s':''}`);
   }catch(err){toast('Could not download: '+err.message)}
-  prog('');
+  prog('');return n;
+}
+$('ld-dl').onclick=()=>downloadPhotos(ldSlug);
+
+// ---------- Marketplace tab: one item at a time, buttons pinned in place ----------
+const mktList=()=>Object.entries(items).filter(([s,i])=>!i.hidden&&!(i.soldPrice!=null&&i.soldPrice!=='')&&!isFree(i)&&i.status!=='keep')
+  .sort((a,b)=>String(a[1].name||a[0]).localeCompare(String(b[1].name||b[0]),undefined,{sensitivity:'base'})).map(([s])=>s);
+let mkSlug=localStorage.getItem('mktSlug')||null;
+const mktPrice=slug=>{const p=priceOf(items[slug]||{});return p==null?'':String(Number(p))};
+function mktGo(slug){mkSlug=slug;if(slug)localStorage.setItem('mktSlug',slug);$('mk-status').textContent='';renderMkt()}
+function renderMkt(){
+  if($('v-mkt').hidden)return;
+  const list=mktList();
+  if(!list.includes(mkSlug))mkSlug=list[0]||null;
+  const k=list.indexOf(mkSlug),i=items[mkSlug]||{};
+  $('mk-prev').disabled=k<=0;$('mk-next').disabled=k<0||k>=list.length-1;
+  ['mk-copy-title','mk-copy-price','mk-copy-desc','mk-photos-dl'].forEach(id=>$(id).disabled=!mkSlug);
+  $('mk-pos').innerHTML=mkSlug?`<b>${k+1} of ${list.length}</b>${esc(mkSlug)}`:'<b>Nothing to post</b>';
+  const opts=list.map((s,n)=>`<option value="${esc(s)}"${s===mkSlug?' selected':''}>${n+1}. ${esc(items[s].name||s)}</option>`).join('');
+  if($('mk-jump').dataset.sig!==opts){$('mk-jump').innerHTML=opts;$('mk-jump').dataset.sig=opts}
+  $('mk-jump').value=mkSlug||'';
+  $('mk-title').textContent=mkSlug?(i.name||mkSlug):'';
+  const p=mktPrice(mkSlug);$('mk-price').textContent=p===''?'No price yet':money(p)+(Number(i.quantity)>1?` each · ${i.quantity} available`:'');
+  $('mk-desc').textContent=mkSlug?descOf(mkSlug):'';
+  const fs=mkSlug?included(mkSlug):[];
+  if($('mk-photos').dataset.sig!==mkSlug+'|'+fs.join('|')){
+    $('mk-photos').dataset.sig=mkSlug+'|'+fs.join('|');
+    $('mk-photos').innerHTML=fs.map(f=>`<img data-f="${esc(f)}" alt="${esc(f)}">`).join('')||'<span class="none">No photos selected for Marketplace</span>';
+    $('mk-photos').querySelectorAll('img').forEach(async im=>{try{im.src=await urlFor(im.dataset.f)}catch(e){}});
+  }
+}
+async function mktCopy(what){
+  if(!mkSlug)return;
+  const t={title:items[mkSlug]?.name||mkSlug,price:mktPrice(mkSlug),description:descOf(mkSlug)}[what];
+  try{await navigator.clipboard.writeText(t);$('mk-status').innerHTML=`<b>Copied ${what}</b>${esc(items[mkSlug]?.name||mkSlug)}`}
+  catch(err){$('mk-status').innerHTML=`<b>Could not copy</b>${esc(err.message)}`}
+}
+// For scripting (AppleScript "do JavaScript"): mkt.current(), mkt.next(), mkt.prev(), mkt.go(slug)
+const mkt=window.mkt={
+  current:()=>mkSlug?{slug:mkSlug,title:items[mkSlug]?.name||mkSlug,price:mktPrice(mkSlug),description:descOf(mkSlug),index:mktList().indexOf(mkSlug)+1,total:mktList().length}:null,
+  next:()=>{const l=mktList(),k=l.indexOf(mkSlug);if(k<l.length-1)mktGo(l[k+1]);return mkt.current()},
+  prev:()=>{const l=mktList(),k=l.indexOf(mkSlug);if(k>0)mktGo(l[k-1]);return mkt.current()},
+  go:slug=>{if(mktList().includes(slug))mktGo(slug);return mkt.current()},
 };
+$('mk-next').onclick=()=>mkt.next();$('mk-prev').onclick=()=>mkt.prev();
+$('mk-copy-title').onclick=()=>mktCopy('title');$('mk-copy-price').onclick=()=>mktCopy('price');$('mk-copy-desc').onclick=()=>mktCopy('description');
+$('mk-photos-dl').onclick=async()=>{if(mkSlug){const n=await downloadPhotos(mkSlug);if(n)$('mk-status').innerHTML=`<b>Downloaded ${n} photo${n>1?'s':''}</b>${esc(items[mkSlug]?.name||mkSlug)}`}};
+$('mk-jump').onchange=e=>mktGo(e.target.value);
 $('ld-share').onclick=async()=>{
   const slug=ldSlug;if(isFree(items[slug])){toast('Free items are not posted');return}
   if(!included(slug).length){toast('No photos selected');return}
@@ -630,12 +713,14 @@ window.addEventListener('beforeprint',()=>{document.querySelectorAll('#ilist .im
 // ---------- tabs & dialogs ----------
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',x===b));
-  $('v-photos').hidden=b.dataset.t!=='photos';$('v-items').hidden=b.dataset.t!=='items';$('v-tmpl').hidden=b.dataset.t!=='tmpl';
-  renderPhotos();renderItems();
+  $('v-photos').hidden=b.dataset.t!=='photos';$('v-items').hidden=b.dataset.t!=='items';$('v-tmpl').hidden=b.dataset.t!=='tmpl';$('v-mkt').hidden=b.dataset.t!=='mkt';
+  document.body.classList.toggle('mkt',b.dataset.t==='mkt');
+  renderPhotos();renderItems();renderMkt();
 });
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
-document.addEventListener('keydown',e=>{if($('pd').open&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}});
+document.addEventListener('keydown',e=>{if(!$('v-mkt').hidden&&!document.querySelector('dialog[open]')&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){if(e.key==='ArrowRight')mkt.next();if(e.key==='ArrowLeft')mkt.prev()}
+  if($('pd').open&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}});
 </script>
 </body>
 </html>
