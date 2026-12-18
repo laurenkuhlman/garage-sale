@@ -109,6 +109,7 @@ body.mkt header{height:56px;box-sizing:border-box;flex-wrap:nowrap;overflow:hidd
 #mk-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#000}
 #mk-photos img:first-child{outline:3px solid var(--acc);outline-offset:-3px}
 #mk-jump{max-width:100%}
+#mk-body .bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 #gate{max-width:420px;margin:15vh auto;text-align:center;padding:0 16px}
 .totals{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .totals div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--mute)}
@@ -175,6 +176,7 @@ main{padding:0;max-width:none}
       <div class="slot" id="mk-status"></div>
     </div>
     <div id="mk-body">
+      <div class="bulk"><button class="btn primary" id="mk-xlsx">Download Marketplace bulk upload file (.xlsx)</button><span class="saved" id="mk-xlsx-msg">Uses Facebook's template. 50 listings per file. Photos are added on Facebook after uploading.</span></div>
       <select id="mk-jump" aria-label="Jump to item"></select>
       <div class="kind">Photos (cover first)</div><div id="mk-photos"></div>
       <div class="kind">Title</div><div id="mk-title"></div>
@@ -221,6 +223,11 @@ main{padding:0;max-width:none}
       <label class="f">Asking on FB $<input id="f-askingPrice" inputmode="decimal" type="number" step="0.01" min="0"></label>
       <label class="f">Sold for $<input id="f-soldPrice" inputmode="decimal" type="number" step="0.01" min="0"></label>
     </div>
+    <div class="row">
+      <label class="f">Condition (Marketplace)<select id="f-fbCondition"><option value="">Not set</option><option>New</option><option>Used – like new</option><option>Used – good</option><option>Used – fair</option></select></label>
+      <label class="f">Facebook category<input id="f-fbCategory" list="fbcats" placeholder="Type to search Facebook's categories"></label>
+    </div>
+    <datalist id="fbcats"></datalist>
     <label class="f">Facebook Marketplace description<textarea id="f-fbDescription" rows="6"></textarea></label>
     <label class="f">Notes<textarea id="f-notes"></textarea></label>
     <label class="chk"><input type="checkbox" id="f-hidden"> Hide this item from the public page</label>
@@ -465,9 +472,12 @@ $('iq').oninput=renderItems;$('if').onchange=renderItems;
 $('ilist').onclick=e=>{const b=e.target.closest('.it');if(b)openItem(b.dataset.s)};
 
 let curSlug=null;
-const FIELDS=['name','category','quantity','pricePaid','suggestedPrice','askingPrice','soldPrice','fbDescription','notes'];
+const FIELDS=['name','category','quantity','pricePaid','suggestedPrice','askingPrice','soldPrice','fbCondition','fbCategory','fbDescription','notes'];
 const NUM=new Set(['quantity','pricePaid','suggestedPrice','askingPrice','soldPrice']);
+let fbCatsP=null;
+const fbCats=()=>fbCatsP??=fetch('fb-categories.json').then(r=>r.json()).catch(()=>[]);
 function openItem(slug){
+  fbCats().then(c=>{if(!$('fbcats').childElementCount)$('fbcats').innerHTML=c.map(x=>`<option value="${esc(x)}">`).join('')});
   curSlug=slug;const i=items[slug]||{};
   $('id-slug').textContent=slug;$('id-saved').textContent='';
   FIELDS.forEach(k=>{$('f-'+k).value=i[k]??''});
@@ -623,6 +633,51 @@ $('mk-next').onclick=()=>mkt.next();$('mk-prev').onclick=()=>mkt.prev();
 $('mk-copy-title').onclick=()=>mktCopy('title');$('mk-copy-price').onclick=()=>mktCopy('price');$('mk-copy-desc').onclick=()=>mktCopy('description');
 $('mk-photos-dl').onclick=async()=>{if(mkSlug){const n=await downloadPhotos(mkSlug);if(n)$('mk-status').innerHTML=`<b>Downloaded ${n} photo${n>1?'s':''}</b>${esc(items[mkSlug]?.name||mkSlug)}`}};
 $('mk-jump').onchange=e=>mktGo(e.target.value);
+
+// ---------- Facebook Marketplace bulk upload (.xlsx) ----------
+// Fills Facebook's own template (rows from 5 down) so its hidden category list and drop-downs stay intact.
+const FB_CONDITIONS=['New','Used – like new','Used – good','Used – fair'];
+const xmlEsc=t=>String(t??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const xStr=(ref,t)=>`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(t)}</t></is></c>`;
+function bulkRows(){
+  const cats=new Set(window.__fbCats||[]),rows=[],skipped=[];
+  for(const slug of mktList()){
+    const i=items[slug],p=priceOf(i),price=p==null?NaN:Math.round(Number(p));
+    if(!(price>0)){skipped.push(`${i.name||slug} (no price)`);continue}
+    const cond=FB_CONDITIONS.includes(i.fbCondition)?i.fbCondition:'Used – good';
+    const cat=cats.has(i.fbCategory)?i.fbCategory:'';
+    rows.push({slug,title:String(i.name||slug).slice(0,150),price,cond,desc:descOf(slug).slice(0,5000),cat});
+  }
+  return {rows,skipped};
+}
+async function bulkXlsx(rows,tmpl,JSZip){
+  const zip=await JSZip.loadAsync(tmpl),path='xl/worksheets/sheet1.xml';
+  let xml=await zip.file(path).async('string');
+  const body=rows.map((x,k)=>{const n=5+k;return `<row r="${n}">${xStr('A'+n,x.title)}<c r="B${n}"><v>${x.price}</v></c>${xStr('C'+n,x.cond)}${xStr('D'+n,x.desc)}${x.cat?xStr('E'+n,x.cat):''}</row>`}).join('');
+  xml=xml.replace(/<row r="5"[^>]*>[\s\S]*?<\/row>/,'').replace('</sheetData>',body+'</sheetData>').replace(/<dimension ref="[^"]*"\/>/,`<dimension ref="A1:I${Math.max(5,4+rows.length)}"/>`);
+  zip.file(path,xml);
+  return zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+$('mk-xlsx').onclick=async()=>{
+  const btn=$('mk-xlsx'),msg=$('mk-xlsx-msg');btn.disabled=true;msg.textContent='Building…';
+  try{
+    window.__fbCats=await fbCats();
+    const [{default:JSZip},tmpl]=await Promise.all([import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm'),fetch('fb-bulk-template.xlsx').then(r=>{if(!r.ok)throw new Error('template not found');return r.arrayBuffer()})]);
+    const {rows,skipped}=bulkRows();
+    if(!rows.length){msg.textContent='Nothing to export: no items with a price to post.';return}
+    const parts=[];for(let k=0;k<rows.length;k+=50)parts.push(rows.slice(k,k+50));
+    const day=new Date().toISOString().slice(0,10);
+    for(const [n,part] of parts.entries()){
+      const blob=await bulkXlsx(part,tmpl,JSZip),a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);a.download=`marketplace-bulk-${day}${parts.length>1?`-part${n+1}-of-${parts.length}`:''}.xlsx`;
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      await new Promise(r=>setTimeout(r,600));
+    }
+    const noCat=rows.filter(x=>!x.cat).length;
+    msg.textContent=`Downloaded ${rows.length} listing${rows.length>1?'s':''} in ${parts.length} file${parts.length>1?'s':''}.`+(noCat?` ${noCat} without a Facebook category.`:'')+(skipped.length?` Skipped: ${skipped.join(', ')}.`:'');
+  }catch(err){msg.textContent='Could not build the file: '+err.message}
+  finally{btn.disabled=false}
+};
 $('ld-share').onclick=async()=>{
   const slug=ldSlug;if(isFree(items[slug])){toast('Free items are not posted');return}
   if(!included(slug).length){toast('No photos selected');return}
