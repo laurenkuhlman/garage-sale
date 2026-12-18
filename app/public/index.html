@@ -662,7 +662,7 @@ $('mk-jump').onchange=e=>mktGo(e.target.value);
 // Fills Facebook's own template (rows from 5 down) so its hidden category list and drop-downs stay intact.
 const FB_CONDITIONS=['New','Used – like new','Used – good','Used – fair'];
 const xmlEsc=t=>String(t??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const xStr=(ref,t)=>`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(t)}</t></is></c>`;
+// Text goes into the workbook's shared string table, like Facebook's own example row (no inline strings).
 function bulkRows(){
   const cats=new Set(window.__fbCats||[]),rows=[],skipped=[];
   for(const slug of mktList()){
@@ -675,9 +675,17 @@ function bulkRows(){
   return {rows,skipped};
 }
 async function bulkXlsx(rows,tmpl,JSZip){
-  const zip=await JSZip.loadAsync(tmpl),path='xl/worksheets/sheet1.xml';
-  let xml=await zip.file(path).async('string');
-  const body=rows.map((x,k)=>{const n=5+k;return `<row r="${n}">${xStr('A'+n,x.title)}<c r="B${n}"><v>${x.price}</v></c>${xStr('C'+n,x.cond)}${xStr('D'+n,x.desc)}${x.cat?xStr('E'+n,x.cat):''}</row>`}).join('');
+  const zip=await JSZip.loadAsync(tmpl),path='xl/worksheets/sheet1.xml',sstPath='xl/sharedStrings.xml';
+  let xml=await zip.file(path).async('string'),sst=await zip.file(sstPath).async('string');
+  const decode=t=>t.replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+  const known=new Map();let n0=0;
+  for(const m of sst.matchAll(/<si>([\s\S]*?)<\/si>/g)){const t=m[1].match(/^<t(?: [^>]*)?>([\s\S]*)<\/t>$/);if(t&&!known.has(decode(t[1])))known.set(decode(t[1]),n0);n0++}
+  let added='',next=n0;
+  const sIdx=t=>{t=String(t);if(known.has(t))return known.get(t);const k=next++;known.set(t,k);added+=`<si><t xml:space="preserve">${xmlEsc(t)}</t></si>`;return k};
+  const sc=(ref,t)=>`<c r="${ref}" t="s"><v>${sIdx(t)}</v></c>`;
+  const body=rows.map((x,k)=>{const n=5+k;return `<row r="${n}" spans="1:9">${sc('A'+n,x.title)}<c r="B${n}"><v>${x.price}</v></c>${sc('C'+n,x.cond)}${sc('D'+n,x.desc)}${x.cat?sc('E'+n,x.cat):''}</row>`}).join('');
+  sst=sst.replace('</sst>',added+'</sst>').replace(/uniqueCount="\d+"/,`uniqueCount="${next}"`).replace(/ count="\d+"/,` count="${next}"`);
+  zip.file(sstPath,sst);
   xml=xml.replace(/<row r="5"[^>]*>[\s\S]*?<\/row>/,'').replace('</sheetData>',body+'</sheetData>').replace(/<dimension ref="[^"]*"\/>/,`<dimension ref="A1:I${Math.max(5,4+rows.length)}"/>`);
   zip.file(path,xml);
   return zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
