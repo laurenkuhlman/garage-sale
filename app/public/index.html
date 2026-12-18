@@ -160,6 +160,8 @@ main{padding:0;max-width:none}
     <div class="bar">
       <input id="iq" type="search" placeholder="Search slug or name">
       <select id="if"><option value="all">All items</option><option value="unsold">Not sold yet</option><option value="sold">Sold</option><option value="noprice">No asking price</option></select>
+      <label class="chk"><input type="checkbox" id="ivis" checked> Not hidden only</label>
+      <select id="isort" aria-label="Sort items"><option value="name">Name A–Z</option><option value="price-desc">Price high → low</option><option value="price-asc">Price low → high</option></select>
       <button class="btn" id="newitem">New slug</button>
     </div>
     <div class="count" id="icount"></div>
@@ -182,7 +184,7 @@ main{padding:0;max-width:none}
       <div class="kind">Title</div><div id="mk-title"></div>
       <div class="kind">Price</div><div id="mk-price"></div>
       <div class="kind">Description</div><pre id="mk-desc"></pre>
-      <p class="hint">Only items to post are listed here: not sold, hidden, free or marked keep. Arrow keys also move between items.</p>
+      <p class="hint">Follows the Items tab's filter, search and sort (<span id="mk-view"></span>). Hidden, sold, free and keep items are always left out. Arrow keys also move between items.</p>
     </div>
   </section>
   <section id="v-tmpl" hidden>
@@ -462,13 +464,35 @@ function renderItems(){
   const isSold=i=>i.soldPrice!=null&&i.soldPrice!=='';
   $('totals').innerHTML=`<div><b>${all.filter(([,i])=>!isSold(i)).length}</b>left to sell</div><div><b>${money(sum('suggestedPrice'))||'$0'}</b>suggested total</div><div><b>${money(sum('askingPrice'))||'$0'}</b>asking total</div><div><b>${all.filter(([,i])=>isSold(i)).length}</b>sold</div><div><b>${money(sum('soldPrice'))||'$0'}</b>sold total</div>`;
   if($('v-items').hidden)return;
-  const q=$('iq').value.trim().toLowerCase(),st=$('if').value;
-  const list=all.filter(([s,i])=>(st==='all'||(st==='sold'?isSold(i):st==='unsold'?!isSold(i):(i.askingPrice==null||i.askingPrice==='')))&&(!q||s.includes(q)||(i.name||'').toLowerCase().includes(q))).sort((a,b)=>a[0].localeCompare(b[0]));
+  const list=itemsView().map(s=>[s,items[s]]);
   $('icount').textContent=`${list.length} of ${all.length} slugs`;
   $('ilist').innerHTML=list.map(([s,i])=>{const ph=photosFor(s);return `<button class="it" data-s="${esc(s)}"><div class="im" data-f="${esc(mktPhotos(s)[0]?.f||ph.find(f=>kindOf(f)!=='receipt')||'')}"></div><div class="t"><b>${esc(i.name||s)}</b><span class="chip">${esc(s)}</span><div class="p">${Number(i.quantity)>1?'qty '+i.quantity+' · ':''}${ph.length} photo${ph.length==1?'':'s'}${i.suggestedPrice!=null&&i.suggestedPrice!==''?' · suggested '+money(i.suggestedPrice):''}${i.askingPrice!=null&&i.askingPrice!==''?' · asking '+money(i.askingPrice):''}${i.soldPrice!=null&&i.soldPrice!==''?' · sold '+money(i.soldPrice):''}</div></div>${isSold(i)?'<span class="st sold">sold</span>':''}</button>`}).join('');
   $('ilist').querySelectorAll('.im[data-f]').forEach(el=>{if(el.dataset.f)io.observe(el)});
 }
-$('iq').oninput=renderItems;$('if').onchange=renderItems;
+// The Items list's filter, search and sort also drive the Marketplace tab and the bulk .xlsx export.
+const ivPrefs=JSON.parse(localStorage.getItem('itemsView')||'{}');
+if(ivPrefs.st)$('if').value=ivPrefs.st;if(ivPrefs.vis!=null)$('ivis').checked=ivPrefs.vis;if(ivPrefs.sort)$('isort').value=ivPrefs.sort;
+const priceNum=i=>{const p=priceOf(i||{});return p==null||p===''||isNaN(Number(p))?null:Number(p)};
+const byName=(a,b)=>String(items[a]?.name||a).localeCompare(String(items[b]?.name||b),undefined,{sensitivity:'base'});
+function itemsView(){
+  const q=$('iq').value.trim().toLowerCase(),st=$('if').value,vis=$('ivis').checked,so=$('isort').value;
+  const sold=i=>i.soldPrice!=null&&i.soldPrice!=='';
+  const list=Object.keys(items).filter(s=>{const i=items[s];
+    return (st==='all'||(st==='sold'?sold(i):st==='unsold'?!sold(i):(i.askingPrice==null||i.askingPrice==='')))&&(!vis||!i.hidden)&&(!q||s.includes(q)||(i.name||'').toLowerCase().includes(q))});
+  if(so==='name')return list.sort(byName);
+  const dir=so==='price-asc'?1:-1;
+  return list.sort((a,b)=>{const pa=priceNum(items[a]),pb=priceNum(items[b]);
+    if(pa==null||pb==null)return (pa==null)-(pb==null)||byName(a,b);   // no price: always last
+    return (pa-pb)*dir||byName(a,b)});
+}
+function itemsViewLabel(){
+  const parts=[$('if').selectedOptions[0].textContent];
+  if($('ivis').checked)parts.push('not hidden');
+  if($('iq').value.trim())parts.push(`search "${$('iq').value.trim()}"`);
+  parts.push($('isort').selectedOptions[0].textContent);return parts.join(' · ');
+}
+function itemsViewChanged(){localStorage.setItem('itemsView',JSON.stringify({st:$('if').value,vis:$('ivis').checked,sort:$('isort').value}));renderItems();renderMkt()}
+$('iq').oninput=itemsViewChanged;$('if').onchange=itemsViewChanged;$('ivis').onchange=itemsViewChanged;$('isort').onchange=itemsViewChanged;
 $('ilist').onclick=e=>{const b=e.target.closest('.it');if(b)openItem(b.dataset.s)};
 
 let curSlug=null;
@@ -590,14 +614,14 @@ async function downloadPhotos(slug){
 $('ld-dl').onclick=()=>downloadPhotos(ldSlug);
 
 // ---------- Marketplace tab: one item at a time, buttons pinned in place ----------
-const mktList=()=>Object.entries(items).filter(([s,i])=>!i.hidden&&!(i.soldPrice!=null&&i.soldPrice!=='')&&!isFree(i)&&i.status!=='keep')
-  .sort((a,b)=>String(a[1].name||a[0]).localeCompare(String(b[1].name||b[0]),undefined,{sensitivity:'base'})).map(([s])=>s);
+// Same items and order as the Items tab shows; hidden, sold, free and keep items are never posted.
+const mktList=()=>itemsView().filter(s=>{const i=items[s];return !i.hidden&&!(i.soldPrice!=null&&i.soldPrice!=='')&&!isFree(i)&&i.status!=='keep'});
 let mkSlug=localStorage.getItem('mktSlug')||null;
 const mktPrice=slug=>{const p=priceOf(items[slug]||{});return p==null?'':String(Number(p))};
 function mktGo(slug){mkSlug=slug;if(slug)localStorage.setItem('mktSlug',slug);$('mk-status').textContent='';renderMkt()}
 function renderMkt(){
   if($('v-mkt').hidden)return;
-  const list=mktList();
+  const list=mktList();$('mk-view').textContent=itemsViewLabel();
   if(!list.includes(mkSlug))mkSlug=list[0]||null;
   const k=list.indexOf(mkSlug),i=items[mkSlug]||{};
   $('mk-prev').disabled=k<=0;$('mk-next').disabled=k<0||k>=list.length-1;
@@ -674,7 +698,7 @@ $('mk-xlsx').onclick=async()=>{
       await new Promise(r=>setTimeout(r,600));
     }
     const noCat=rows.filter(x=>!x.cat).length;
-    msg.textContent=`Downloaded ${rows.length} listing${rows.length>1?'s':''} in ${parts.length} file${parts.length>1?'s':''}.`+(noCat?` ${noCat} without a Facebook category.`:'')+(skipped.length?` Skipped: ${skipped.join(', ')}.`:'');
+    msg.textContent=`Downloaded ${rows.length} listing${rows.length>1?'s':''} in ${parts.length} file${parts.length>1?'s':''} (${itemsViewLabel()}).`+(noCat?` ${noCat} without a Facebook category.`:'')+(skipped.length?` Skipped: ${skipped.join(', ')}.`:'');
   }catch(err){msg.textContent='Could not build the file: '+err.message}
   finally{btn.disabled=false}
 };
